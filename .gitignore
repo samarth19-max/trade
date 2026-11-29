@@ -1,0 +1,21 @@
+# Gradle
+.gradle/
+build/
+
+# Kotlin
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+
+# Local configuration (machine-specific SDK paths)
+local.properties
+
+# Tooling caches
+.mimosa/
+
+# Logs & crash logs
+*.log
+hs_err_pid*
+replay_pid*
