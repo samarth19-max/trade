@@ -27,8 +27,13 @@ object PortfolioFilters {
                     GainFilter.SHORT_TERM_ONLY -> !it.isLongTerm
                     GainFilter.GAINERS -> (it.unrealizedPnl ?: 0.0) > 0
                     GainFilter.LOSERS -> (it.unrealizedPnl ?: 0.0) < 0
-                    GainFilter.LONG_TERM_GAINERS -> it.isLongTerm && (it.unrealizedPnl ?: 0.0) > 0
-                    GainFilter.LONG_TERM_LOSERS -> it.isLongTerm && (it.unrealizedPnl ?: 0.0) < 0
+                    // Lot-aware: a position built from several buys is judged by its
+                    // ≥1-year PORTION (units and their P&L), not just the whole row.
+                    GainFilter.LONG_TERM_ONLY -> it.longTermLots.isNotEmpty()
+                    GainFilter.LONG_TERM_GAINERS ->
+                        it.longTermLots.isNotEmpty() && (it.longTermPnl ?: 0.0) > 0
+                    GainFilter.LONG_TERM_LOSERS ->
+                        it.longTermLots.isNotEmpty() && (it.longTermPnl ?: 0.0) < 0
                     else -> true
                 }
             }

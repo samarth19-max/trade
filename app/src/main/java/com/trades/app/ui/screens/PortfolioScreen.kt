@@ -55,6 +55,7 @@ import com.trades.app.domain.PortfolioFilter
 import com.trades.app.domain.PortfolioPosition
 import com.trades.app.domain.SortBy
 import com.trades.app.ui.components.ChangePill
+import com.trades.app.ui.components.CompanyLogo
 import com.trades.app.ui.components.SectionLabel
 import com.trades.app.ui.components.StockAvatar
 import com.trades.app.ui.components.TextEntryDialog
@@ -350,7 +351,7 @@ private fun HoldingRow(
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StockAvatar(pos.symbol, 38.dp)
+                CompanyLogo(pos.symbol, 38.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

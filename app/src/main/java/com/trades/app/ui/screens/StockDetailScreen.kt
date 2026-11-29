@@ -2,6 +2,10 @@ package com.trades.app.ui.screens
 
 import android.annotation.SuppressLint
 import android.webkit.WebView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -34,7 +38,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material3.Card
@@ -54,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -62,7 +67,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.trades.app.data.NewsEntity
@@ -75,6 +82,7 @@ import com.trades.app.domain.OhlcPoint
 import com.trades.app.domain.PortfolioPosition
 import com.trades.app.domain.SeriesMath
 import com.trades.app.ui.components.ChangePill
+import com.trades.app.ui.components.CompanyLogo
 import com.trades.app.ui.components.SectionLabel
 import com.trades.app.ui.components.StockAvatar
 import com.trades.app.ui.theme.Bearish
@@ -103,6 +111,7 @@ fun StockDetailScreen(
     onBack: () -> Unit,
     onDeleteLot: (Long) -> Unit = {},
     isCachedData: Boolean = false,
+    info: com.trades.app.sync.DayStat? = null,
 ) {
     var chartType by remember { mutableStateOf(ChartType.LINE) }
     var indicator by remember { mutableStateOf(IndicatorFilter.NONE) }
@@ -110,6 +119,9 @@ fun StockDetailScreen(
     var useTradingView by remember { mutableStateOf(false) }
     var deleteLotTarget by remember { mutableStateOf<com.trades.app.domain.LotView?>(null) }
     var expandedNewsIds by remember { mutableStateOf(setOf<Long>()) }
+    // Press-and-hold on the chart inspects values; the hovered point feeds
+    // both the crosshair lines and the O/H/L/C/V readout row.
+    var hoveredPoint by remember { mutableStateOf<OhlcPoint?>(null) }
     deleteLotTarget?.let { lot ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleteLotTarget = null },
@@ -146,7 +158,7 @@ fun StockDetailScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
-                StockAvatar(symbol.removePrefix("^"), 32.dp)
+                CompanyLogo(symbol.removePrefix("^"), 32.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -160,13 +172,8 @@ fun StockDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { useTradingView = !useTradingView }) {
-                    Icon(
-                        if (useTradingView) Icons.Filled.Insights else Icons.Filled.QueryStats,
-                        contentDescription = if (useTradingView) "Native chart" else "TradingView chart",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                // (chart-engine switch moved to the labelled chip below the price,
+                //  so every button here has a visible name)
             }
         }
 
@@ -221,6 +228,11 @@ fun StockDetailScreen(
                     }
                 }
             }
+        }
+
+        // Stock info card: identity, session numbers, 52-week range
+        if (info != null) {
+            item { InfoCard(info) }
         }
 
         // Your buy lots, one row per purchase with its own delete button.
@@ -328,6 +340,20 @@ fun StockDetailScreen(
                     }
                     item {
                         FilterChip(
+                            selected = useTradingView,
+                            onClick = { useTradingView = !useTradingView },
+                            label = { Text(if (useTradingView) "TradingView engine" else "Native engine") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.QueryStats,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                        )
+                    }
+                    item {
+                        FilterChip(
                             selected = showKronos,
                             onClick = { showKronos = !showKronos },
                             label = { Text("Kronos AI") },
@@ -343,6 +369,34 @@ fun StockDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                hoveredPoint?.let { pt ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            chartTimeLabel(pt.time, intraday = selectedRange == ChartRange.R1D || selectedRange == ChartRange.R5D),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text("O ${"%.2f".format(pt.open)}", style = MaterialTheme.typography.labelSmall)
+                        Text("H ${"%.2f".format(pt.high)}", style = MaterialTheme.typography.labelSmall)
+                        Text("L ${"%.2f".format(pt.low)}", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "C ${"%.2f".format(pt.close)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (pt.volume > 0) {
+                            Text("V ${pt.volume / 1000}K", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 if (useTradingView) {
                     TradingViewChart(
                         series = series,
@@ -362,9 +416,11 @@ fun StockDetailScreen(
                         },
                         kronos = if (showKronos) kronosForecast else null,
                         avgCost = position?.avgCostPerShare,
+                        intraday = selectedRange == ChartRange.R1D || selectedRange == ChartRange.R5D,
+                        onHover = { hoveredPoint = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp),
+                            .height(340.dp),
                     )
                     if (series.size > 60) {
                         Text(
@@ -476,6 +532,103 @@ fun StockDetailScreen(
 }
 
 /**
+ * All-info card for the stock: company name, exchange/currency, the session's
+ * O/H/L/C vs previous close, and a 52-week range bar with the live price
+ * marked on it. Sourced from the Yahoo meta block.
+ */
+@Composable
+private fun InfoCard(info: com.trades.app.sync.DayStat) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                info.longName ?: info.symbol,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                listOfNotNull(info.exchange, info.currency?.let { "· $it" }).joinToString("  "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                InfoCell("Open", info.open, Modifier.weight(1f))
+                InfoCell("High", info.high, Modifier.weight(1f))
+                InfoCell("Low", info.low, Modifier.weight(1f))
+                InfoCell("Prev close", info.prevClose, Modifier.weight(1f))
+            }
+            val w52h = info.fiftyTwoWeekHigh
+            val w52l = info.fiftyTwoWeekLow
+            if (w52h != null && w52l != null && w52h > w52l) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "52-week range",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    val frac = ((info.price - w52l) / (w52h - w52l)).coerceIn(0.0, 1.0)
+                    Box(
+                        Modifier
+                            .fillMaxWidth(frac.toFloat())
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (info.price >= info.prevClose) Bullish else Bearish)
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        Money.inr(w52l),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "now ${Money.inr(info.price)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        Money.inr(w52h),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoCell(label: String, value: Double, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            "%.2f".format(value),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/**
  * Short, factual analysis of the user's own position. Long-term holdings
  * (≥1 year) are presented on a gold-edged green card — a factual highlight,
  * never a rating or recommendation.
@@ -546,11 +699,22 @@ private fun formatLotDate(epochMs: Long): String {
         .toString()
 }
 
-// ---- Native canvas chart: interactive viewport (Paytm Money-style) ---------
-// Drag horizontally to slide back into older data, pinch to zoom. The Y-axis
-// auto-fits the visible window, like every trading app.
+// ---- Native canvas chart: axes, crosshair, interactive viewport ------------
+// Paytm/Kite conventions implemented here:
+//   • right gutter = price axis labels, bottom gutter = time labels
+//   • press & hold → crosshair with O/H/L/C/V readout + price bubble
+//   • quick horizontal drag → pan into older data (sliding finger)
+//   • two-finger pinch → zoom
+// The Y axis always auto-fits the visible window.
 
 private const val FORECAST_ZONE = 0.18f
+private const val RIGHT_GUTTER_DP = 52
+private const val BOTTOM_GUTTER_DP = 20
+
+fun chartTimeLabel(timeMs: Long, intraday: Boolean): String {
+    val fmt = if (intraday) SimpleDateFormat("HH:mm", Locale.US) else SimpleDateFormat("d MMM", Locale.US)
+    return fmt.format(Date(timeMs))
+}
 
 @Composable
 private fun NativeChart(
@@ -559,12 +723,26 @@ private fun NativeChart(
     sma: List<Double?>?,
     kronos: List<Double>?,
     avgCost: Double?,
+    intraday: Boolean,
+    onHover: (OhlcPoint?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // zoom = fraction of the series visible (1f = everything); endIdx = the
-    // index at the right edge of the viewport. Both reset per new series.
+    val textMeasurer = rememberTextMeasurer()
+    val axisStyle = MaterialTheme.typography.labelSmall.copy(
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.Normal,
+    )
+    val bubbleStyle = MaterialTheme.typography.labelSmall.copy(
+        color = MaterialTheme.colorScheme.onPrimary,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val gridColor = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    // zoom = fraction of the series visible (1f = all); endIdx = right edge index.
     var zoom by remember(series) { mutableFloatStateOf(1f) }
     var endIdx by remember(series) { mutableIntStateOf(series.lastIndex) }
+    var crosshairIdx by remember(series) { mutableStateOf<Int?>(null) }
 
     if (series.isEmpty()) {
         Canvas(modifier = modifier.clip(RoundedCornerShape(14.dp))) { return@Canvas }
@@ -582,14 +760,22 @@ private fun NativeChart(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(Color.Transparent)
-            // Two-finger pinch + pan (single finger stays free for page scroll).
+            // One gesture interpreter decides between inspect (hold), pan
+            // (quick drag) and pinch (two fingers) — see the state machine.
             .pointerInput(series.size) {
+                val rightGutter = RIGHT_GUTTER_DP.dp.toPx()
+                val plotWidth = (size.width - rightGutter).coerceAtLeast(1f)
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var panMode = false
+                    var lastX = down.position.x
+                    val startTime = down.uptimeMillis
+                    val slop = viewConfiguration.touchSlop
                     do {
                         val event = awaitPointerEvent()
-                        val pressed = event.changes.count { it.pressed }
-                        if (pressed >= 2) {
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.size >= 2) {
+                            // ---- two-finger pinch + pan ----
                             val zoomChange = event.calculateZoom()
                             val pan = event.calculatePan()
                             if (zoomChange != 1f || pan.x != 0f) {
@@ -597,28 +783,53 @@ private fun NativeChart(
                                 zoom = (zoom / zoomChange).coerceIn(10f / series.size, 1f)
                                 val newVisible = (series.size * zoom).toInt().coerceIn(10, series.size)
                                 var e = endIdx
-                                // Zoom anchored at the right edge (latest stays put).
                                 if (e >= series.lastIndex) e -= (oldVisible - newVisible)
-                                // Pan: dragging right reveals older data.
-                                e -= (pan.x / size.width.toFloat().coerceAtLeast(1f) * newVisible).toInt()
+                                e -= (pan.x / plotWidth * newVisible).toInt()
                                 endIdx = e
-                                event.changes.forEach { it.consume() }
+                                crosshairIdx = null
+                                onHover(null)
                             }
+                            event.changes.forEach { it.consume() }
+                        } else {
+                            val c = pressed.firstOrNull() ?: break
+                            val elapsed = c.uptimeMillis - startTime
+                            val moved = (c.position - down.position).getDistance()
+                            // Quick drag within the slop window = pan. Anything
+                            // held ≥300ms becomes the inspect crosshair.
+                            if (!panMode && elapsed < 300 && moved > slop) panMode = true
+                            if (panMode) {
+                                val vc = (series.size * zoom).toInt().coerceIn(10, series.size)
+                                if (vc < series.size) {
+                                    val dx = c.position.x - lastX
+                                    val endNow = endIdx.coerceIn(vc - 1, series.lastIndex)
+                                    endIdx = endNow - (dx / plotWidth * vc).toInt()
+                                    c.consume()
+                                }
+                            } else if (elapsed >= 300) {
+                                val vc = (series.size * zoom).toInt().coerceIn(10, series.size)
+                                val endNow = endIdx.coerceIn(vc - 1, series.lastIndex)
+                                val startNow = (endNow - vc + 1).coerceIn(0, series.lastIndex)
+                                val rel = ((c.position.x / plotWidth) * (vc - 1)).roundToInt()
+                                val idx = (startNow + rel).coerceIn(startNow, endNow)
+                                if (idx != crosshairIdx) {
+                                    crosshairIdx = idx
+                                    onHover(series.getOrNull(idx))
+                                }
+                                c.consume()
+                            }
+                            lastX = c.position.x
                         }
                     } while (event.changes.any { it.pressed })
-                }
-            }
-            // Single-finger horizontal drag pans (vertical scroll passes through).
-            .pointerInput(series.size) {
-                detectHorizontalDragGestures { change, amount ->
-                    if (visibleCount < series.size) {
-                        endIdx -= (amount / size.width.toFloat().coerceAtLeast(1f) * visibleCount).toInt()
-                        change.consume()
-                    }
+                    crosshairIdx = null
+                    onHover(null)
                 }
             },
     ) {
-        val historyWidth = size.width * (1f - if (kronos.isNullOrEmpty() || !atLatest) 0f else FORECAST_ZONE)
+        val rightGutter = RIGHT_GUTTER_DP.dp.toPx()
+        val bottomGutter = BOTTOM_GUTTER_DP.dp.toPx()
+        val plotW = (size.width - rightGutter).coerceAtLeast(1f)
+        val plotH = (size.height - bottomGutter).coerceAtLeast(1f)
+        val historyWidth = plotW * (1f - if (kronos.isNullOrEmpty() || !atLatest) 0f else FORECAST_ZONE)
         val minT = view.minOf { it.time }.toDouble()
         val maxT = view.maxOf { it.time }.toDouble()
         val lo = view.minOf { minOf(it.low, it.open, it.close) }
@@ -628,33 +839,96 @@ private fun NativeChart(
         val yHi = hi + pad
         fun x(t: Long): Float = ((t - minT) / (maxT - minT).coerceAtLeast(1.0) * historyWidth).toFloat()
         fun y(p: Double): Float =
-            (size.height - (p - yLo) / (yHi - yLo).coerceAtLeast(1e-9) * size.height).toFloat()
+            (plotH - (p - yLo) / (yHi - yLo).coerceAtLeast(1e-9) * plotH).toFloat()
 
-        // gridlines (3 horizontal, quiet)
-        val gridColor = Color(0x14334155)
-        for (i in 1..2) {
-            val gy = size.height * i / 3f
-            drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
+        // ---- gridlines + Y-axis (price) labels in the right gutter ----
+        for (i in 0..3) {
+            val gy = plotH * i / 3f
+            drawLine(gridColor, Offset(0f, gy), Offset(plotW, gy), strokeWidth = 1f)
+            val value = yHi - (yHi - yLo) * i / 3.0
+            drawText(
+                textMeasurer = textMeasurer,
+                text = "%.0f".format(value),
+                topLeft = Offset(plotW + 6f, gy - 7f),
+                style = axisStyle,
+            )
         }
 
-        // Your average-cost reference line (dashed) when visible in range
+        // ---- X-axis (time) labels along the bottom ----
+        val labelIdx = listOf(start, (start + end) / 2, end)
+        labelIdx.forEach { idx ->
+            val point = series.getOrNull(idx) ?: return@forEach
+            val lx = x(point.time).coerceIn(20f, historyWidth - 20f)
+            drawText(
+                textMeasurer = textMeasurer,
+                text = chartTimeLabel(point.time, intraday),
+                topLeft = Offset(lx - 18f, plotH + 5f),
+                style = axisStyle,
+            )
+        }
+
+        // ---- average-cost dashed line ----
         if (avgCost != null && avgCost in yLo..yHi) {
             drawLine(
                 Gold.copy(alpha = 0.8f),
                 Offset(0f, y(avgCost)),
-                Offset(size.width, y(avgCost)),
+                Offset(plotW, y(avgCost)),
                 strokeWidth = 1.5f,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
             )
         }
 
         when (type) {
-            ChartType.LINE -> drawLineChart(view, ::x, ::y, historyWidth)
+            ChartType.LINE -> drawLineChart(view, ::x, ::y, historyWidth, plotH)
             ChartType.CANDLE -> drawCandles(view, ::x, ::y)
         }
         if (viewSma != null) drawSma(view.map { it.time }, viewSma, ::x, ::y)
         if (kronos != null && kronos.isNotEmpty() && atLatest) {
-            drawKronos(view, kronos, ::x, ::y, historyWidth)
+            drawKronos(view, kronos, ::x, ::y, plotW)
+        }
+
+        // ---- crosshair: lines + price bubble + time bubble ----
+        crosshairIdx?.let { idx ->
+            val point = series.getOrNull(idx) ?: return@let
+            val cx = x(point.time)
+            val cy = y(point.close)
+            drawLine(gridColor, Offset(cx, 0f), Offset(cx, plotH), strokeWidth = 1.2f)
+            drawLine(gridColor, Offset(0f, cy), Offset(plotW, cy), strokeWidth = 1.2f)
+            drawCircle(if (point.close >= point.open) Bullish else Bearish, 5f, Offset(cx, cy))
+            // price bubble
+            val priceText = textMeasurer.measure(
+                "%.0f".format(point.close),
+                style = bubbleStyle,
+            )
+            val bubbleW = priceText.size.width + 12f
+            val bubbleH = priceText.size.height + 8f
+            drawRoundRect(
+                color = primaryColor,
+                topLeft = Offset(size.width - rightGutter + 2f, (cy - bubbleH / 2).coerceIn(0f, plotH - bubbleH)),
+                size = Size(bubbleW.coerceAtLeast(rightGutter - 6f), bubbleH),
+                cornerRadius = CornerRadius(6f, 6f),
+            )
+            drawText(
+                textLayoutResult = priceText,
+                topLeft = Offset(size.width - rightGutter + 8f, (cy - bubbleH / 2 + 4f).coerceIn(0f, plotH - bubbleH + 4f)),
+            )
+            // time bubble
+            val timeText = textMeasurer.measure(
+                chartTimeLabel(point.time, intraday),
+                style = bubbleStyle,
+            )
+            val tbW = timeText.size.width + 12f
+            val tbX = (cx - tbW / 2).coerceIn(0f, plotW - tbW)
+            drawRoundRect(
+                color = primaryColor,
+                topLeft = Offset(tbX, plotH + 2f),
+                size = Size(tbW, timeText.size.height + 8f),
+                cornerRadius = CornerRadius(6f, 6f),
+            )
+            drawText(
+                textLayoutResult = timeText,
+                topLeft = Offset(tbX + 6f, plotH + 6f),
+            )
         }
     }
 }
@@ -664,6 +938,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLineChart(
     x: (Long) -> Float,
     y: (Double) -> Float,
     historyWidth: Float,
+    plotH: Float,
 ) {
     val last = series.last().close
     val up = last >= series.first().close
@@ -676,8 +951,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLineChart(
     // area fill under the line
     val area = Path().apply {
         addPath(path)
-        lineTo(x(series.last().time), size.height)
-        lineTo(x(series.first().time), size.height)
+        lineTo(x(series.last().time), plotH)
+        lineTo(x(series.first().time), plotH)
         close()
     }
     drawPath(
@@ -730,10 +1005,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKronos(
     forecast: List<Double>,
     x: (Long) -> Float,
     y: (Double) -> Float,
-    historyWidth: Float,
+    plotW: Float,
 ) {
     val anchorX = x(series.last().time)
-    val zone = size.width - historyWidth
+    val zone = plotW - anchorX
+    if (zone <= 0f) return
     val stepX = zone / (forecast.size + 1)
     val path = Path()
     path.moveTo(anchorX, y(series.last().close))
@@ -752,26 +1028,54 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKronos(
 }
 
 // ---- TradingView lightweight-charts WebView ---------------------------------
+// The series data is embedded inline in the HTML (no post-load JS injection),
+// so the chart renders reliably the first time and switching engines can't
+// blank the screen.
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun TradingViewChart(series: List<OhlcPoint>, modifier: Modifier = Modifier) {
-    val html = remember {
-        "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
-            "<script src='file:///android_asset/lightweight-charts.standalone.production.js'></script>" +
-            "</head><body style='margin:0;background:#0B1220'>" +
-            "<div id='chart' style='height:100vh'></div></body></html>"
-    }
+    val html = remember(series) { buildTradingViewHtml(series) }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
-                settings.javaScriptEnabled = true
+                settings.javaScriptEnabled = true // required by lightweight-charts
+                // Hardening: the page is only ever the vendored local asset —
+                // no file/content access, no popups, no JS windows.
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.allowFileAccessFromFileURLs = false
+                settings.allowUniversalAccessFromFileURLs = false
+                settings.javaScriptCanOpenWindowsAutomatically = false
                 loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
             }
         },
-        update = { web -> web.evaluateJavascript(jsRender(series), null) },
+        update = { web ->
+            // Reload only when the embedded data actually changed.
+            if (web.tag != html) {
+                web.tag = html
+                web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
+            }
+        },
     )
+}
+
+private fun buildTradingViewHtml(series: List<OhlcPoint>): String {
+    val data = series.joinToString(",") {
+        "{time:${it.time / 1000},open:${it.open},high:${it.high},low:${it.low},close:${it.close}}"
+    }
+    return "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+        "<script src='file:///android_asset/lightweight-charts.standalone.production.js'></script>" +
+        "</head><body style='margin:0;background:#0B1220'>" +
+        "<div id='chart' style='height:100vh'></div>" +
+        "<script>" +
+        "var c=LightweightCharts.createChart(document.getElementById('chart')," +
+        "{height:window.innerHeight,layout:{background:{color:'#0B1220'},textColor:'#E8ECF4'}});" +
+        "var s=c.addCandlestickSeries({upColor:'#26A69A',downColor:'#EF5350'," +
+        "wickUpColor:'#26A69A',wickDownColor:'#EF5350'});" +
+        "s.setData([$data]);" +
+        "</script></body></html>"
 }
 
 private fun jsRender(series: List<OhlcPoint>): String {

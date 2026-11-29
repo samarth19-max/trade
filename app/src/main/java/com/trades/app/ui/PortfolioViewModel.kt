@@ -71,6 +71,9 @@ class PortfolioViewModel(
     private var tickCount = 0L
     private var marketJob: Job? = null
 
+    /** When quotes were last refreshed successfully (drives the LIVE badge). */
+    val lastQuoteAt = MutableStateFlow(0L)
+
     /**
      * One tick of the live loop: quotes for held symbols every tick, indices
      * and movers on every third tick. Outside NSE market hours a tick is a
@@ -80,7 +83,9 @@ class PortfolioViewModel(
         if (!MarketHours.isOpenNow()) return
         tickCount++
         val symbols = db.lotDao().observeAll().first().map { it.symbol }
+        if (symbols.isEmpty()) return
         refresher.refresh(symbols)
+        lastQuoteAt.value = System.currentTimeMillis()
         if (tickCount % 3 == 1L && marketJob?.isActive != true) {
             marketJob = viewModelScope.launch {
                 // During a Yahoo cooldown a failed refresh must never wipe the
@@ -256,7 +261,14 @@ class PortfolioViewModel(
             chartSeries.value = series
         }
         viewModelScope.launch { newsFetcher.refresh(symbol) }
+        // Identity + session info for the stock-info card (52w range, exchange…).
+        viewModelScope.launch {
+            selectedInfo.value = com.trades.app.sync.DayStatsFetcher.fetch(listOf(symbol))[symbol]
+        }
     }
+
+    /** Identity + session info for the currently open stock (info card). */
+    val selectedInfo = MutableStateFlow<com.trades.app.sync.DayStat?>(null)
 
     /** Re-pull history for a different time range when the range chip changes. */
     fun loadHistory(symbol: String, range: com.trades.app.domain.ChartRange) {

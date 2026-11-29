@@ -35,6 +35,32 @@ data class PortfolioPosition(
         }
     /** Age of the oldest lot: true only if >= 365 days. */
     val isLongTerm: Boolean get() = ageDays >= LT_THRESHOLD_DAYS
+
+    // ---- Lot-level long-term/short-term split ------------------------------
+    // Positions are often built from multiple buys at different times; the
+    // 1-year boundary may split them. These helpers expose the split so
+    // filters, badges and analysis can talk about the portions, not just the
+    // whole position.
+
+    /** Lots held ≥1 year (LTCG-eligible portion under current Indian tax rules). */
+    val longTermLots: List<LotView> get() = lots.filter { it.isLongTerm }
+
+    /** Lots held <1 year (STCG portion). */
+    val shortTermLots: List<LotView> get() = lots.filter { !it.isLongTerm }
+
+    val longTermQty: Double get() = longTermLots.sumOf { it.quantity }
+    val shortTermQty: Double get() = shortTermLots.sumOf { it.quantity }
+
+    /** True when the position straddles the 1-year boundary (mixed lots). */
+    val isMixedLots: Boolean get() = longTermLots.isNotEmpty() && shortTermLots.isNotEmpty()
+
+    /** Unrealized P&L of just the ≥1-year portion (null while no live price). */
+    val longTermPnl: Double?
+        get() = livePrice?.let { live -> longTermLots.sumOf { (live - it.price) * it.quantity } }
+
+    /** Unrealized P&L of just the <1-year portion (null while no live price). */
+    val shortTermPnl: Double?
+        get() = livePrice?.let { live -> shortTermLots.sumOf { (live - it.price) * it.quantity } }
 }
 
 /** A single buy lot view (one purchase event). */

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Security: HTTPS-only. All market data, logos and news traffic are outbound
+    HTTPS to fixed hosts; cleartext HTTP is disabled app-wide so no request can
+    silently downgrade.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

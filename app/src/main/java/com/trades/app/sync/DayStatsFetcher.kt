@@ -8,8 +8,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * One stock's session numbers — the Kite-style O/H/L/C columns shown on the
- * daily summary. Sourced from the Yahoo v8 meta block, which returns the last
- * session's numbers even when the market is closed.
+ * daily summary — plus identity info (name, exchange, currency, 52-week range)
+ * surfaced on the stock-info card. Sourced from the Yahoo v8 meta block, which
+ * returns the last session's numbers even when the market is closed.
  */
 data class DayStat(
     val symbol: String,
@@ -18,6 +19,11 @@ data class DayStat(
     val low: Double,
     val price: Double,
     val prevClose: Double,
+    val longName: String? = null,
+    val currency: String? = null,
+    val exchange: String? = null,
+    val fiftyTwoWeekHigh: Double? = null,
+    val fiftyTwoWeekLow: Double? = null,
 ) {
     val changePct: Double get() = if (prevClose > 0) (price - prevClose) / prevClose * 100.0 else 0.0
     val change: Double get() = price - prevClose
@@ -42,6 +48,11 @@ object DayStatsFetcher {
                             low = it.dayLow,
                             price = it.price,
                             prevClose = it.prevClose,
+                            longName = it.longName,
+                            currency = it.currency,
+                            exchange = it.exchange,
+                            fiftyTwoWeekHigh = it.fiftyTwoWeekHigh,
+                            fiftyTwoWeekLow = it.fiftyTwoWeekLow,
                         )
                     }
                 }

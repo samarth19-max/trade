@@ -42,6 +42,7 @@ import com.trades.app.domain.Money
 import com.trades.app.sync.DayStat
 import com.trades.app.sync.IndexQuote
 import com.trades.app.ui.components.ChangePill
+import com.trades.app.ui.components.CompanyLogo
 import com.trades.app.ui.components.MarketStatusDot
 import com.trades.app.ui.components.SectionLabel
 import com.trades.app.ui.components.Sparkline
@@ -72,6 +73,7 @@ fun DaySummaryScreen(
     onOpenStock: (String) -> Unit,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
+    showBack: Boolean = true,
 ) {
     val gainers = stats.filter { it.changePct >= 0 }
     val losers = stats.filter { it.changePct < 0 }
@@ -85,23 +87,31 @@ fun DaySummaryScreen(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                if (showBack) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "Today's summary",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (showBack) {
+                        Text(
+                            "Today's summary",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                     MarketStatusDot(
                         open = marketOpen,
                         label = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date()),
                     )
                 }
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh summary")
+                if (!showBack) {
+                    // Refresh lives in the top app bar when used as a tab.
+                } else {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh summary")
+                    }
                 }
             }
         }
@@ -287,7 +297,7 @@ private fun FavouriteRow(
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StockAvatar(stat.symbol, 34.dp)
+                CompanyLogo(stat.symbol, 34.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

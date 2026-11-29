@@ -37,10 +37,11 @@ val PaperLine = Color(0xFFE3E9F2)
 val Ink = Color(0xFF0F172A)
 val InkMuted = Color(0xFF5B6B7E)
 
-// Night (dark scheme surfaces)
-val Night = Color(0xFF0B1220)
-val NightCard = Color(0xFF121A2B)
-val NightLine = Color(0xFF1E2A44)
+// Night (dark scheme surfaces) — AMOLED blacks: true black background with
+// near-black cards so OLED pixels switch off and contrast stays terminal-sharp.
+val Night = Color(0xFF000000)
+val NightCard = Color(0xFF0D0E12)
+val NightLine = Color(0xFF1C1E26)
 val NightInk = Color(0xFFE8ECF4)
 
 /** Deterministic avatar hues for stock monograms (rotation over symbol hash). */

@@ -31,6 +31,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import com.trades.app.domain.Money
 import com.trades.app.sync.IndexQuote
 import com.trades.app.ui.Mover
 import com.trades.app.ui.components.ChangePill
+import com.trades.app.ui.components.CompanyLogo
 import com.trades.app.ui.components.MarketStatusDot
 import com.trades.app.ui.components.SectionLabel
 import com.trades.app.ui.components.Sparkline
@@ -65,6 +68,7 @@ fun MarketsScreen(
     indexSeries: Map<String, List<Double>>,
     movers: List<Mover>,
     marketOpen: Boolean,
+    lastQuoteAt: Long = 0,
     onOpenStock: (String) -> Unit,
     onOpenIndex: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -78,16 +82,12 @@ fun MarketsScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "Markets",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(4.dp))
                     MarketStatusDot(
                         open = marketOpen,
                         label = if (marketOpen) "NSE live · closes 15:30" else "Market closed · opens 09:15, Mon–Fri",
                     )
+                    Spacer(Modifier.height(2.dp))
+                    UpdatedBadge(lastQuoteAt)
                 }
                 IconButton(onClick = onOpenSummary) {
                     Icon(Icons.Filled.Summarize, contentDescription = "Daily summary of favourite stocks")
@@ -233,6 +233,8 @@ private fun MoverGrid(movers: List<Mover>, onOpenStock: (String) -> Unit) {
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                CompanyLogo(mover.symbol, 26.dp)
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     mover.symbol,
                                     style = MaterialTheme.typography.titleSmall,
@@ -254,4 +256,25 @@ private fun MoverGrid(movers: List<Mover>, onOpenStock: (String) -> Unit) {
             }
         }
     }
+}
+
+/** Shows how fresh the quotes are (the in-app loop refreshes every 10s). */
+@Composable
+private fun UpdatedBadge(lastQuoteAt: Long) {
+    if (lastQuoteAt <= 0) return
+    var nowTick by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis())
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000)
+            nowTick = System.currentTimeMillis()
+        }
+    }
+    val secs = ((nowTick - lastQuoteAt) / 1000).coerceAtLeast(0)
+    Text(
+        "LIVE · quotes updated " + if (secs < 60) "${secs}s ago" else "${secs / 60}m ago",
+        style = MaterialTheme.typography.labelSmall,
+        color = Profit,
+    )
 }

@@ -40,6 +40,17 @@ object StockAnalysis {
             }
         )
 
+        // Multi-part buys: the 1-year boundary can split a position into two
+        // tax categories — state the split factually.
+        if (pos.isMixedLots) {
+            facts.add(
+                "Bought in parts: ${Money.qty(pos.longTermQty)} units are long-term " +
+                    "(${Money.signedInr(pos.longTermPnl)} on them), " +
+                    "${Money.qty(pos.shortTermQty)} units are still short-term " +
+                    "(${Money.signedInr(pos.shortTermPnl)} on them)."
+            )
+        }
+
         // Overall return on the position
         pos.unrealizedPnl?.let { pnl ->
             val pct = pos.pnlPct

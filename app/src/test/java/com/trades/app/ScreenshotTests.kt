@@ -233,86 +233,6 @@ class ScreenshotTests {
 
     // ---- Visual tour: app chrome, menus and dialogs -------------------------
 
-    /** The real app shell: screen + bottom NavigationBar, exactly like AppRoot. */
-    @Composable
-    private fun AppShell(tab: Int, content: @Composable () -> Unit) {
-        val tabs = listOf(
-            Triple("Markets", Icons.Filled.CandlestickChart, 0),
-            Triple("Portfolio", Icons.Filled.AccountBalanceWallet, 1),
-            Triple("Insights", Icons.Filled.PieChart, 2),
-            Triple("Settings", androidx.compose.material.icons.Icons.Filled.Settings, 3),
-        )
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) { content() }
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                tabs.forEach { (label, icon, index) ->
-                    NavigationBarItem(
-                        selected = tab == index,
-                        onClick = {},
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label) },
-                    )
-                }
-            }
-        }
-    }
-
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test
-    fun appShellMarkets() {
-        composeRule.setContent {
-            TradesTheme {
-                AppShell(0) {
-                    MarketsScreen(
-                        indices = sampleIndices(),
-                        indexSeries = sampleIndices().associate { it.code to sampleSeries("IDX", ChartRange.R1D).map { p -> p.close } },
-                        movers = listOf(
-                            Mover("RELIANCE", 1425.0, 1.86),
-                            Mover("TATAMOTORS", 705.0, 2.41),
-                            Mover("SBIN", 828.0, 1.12),
-                            Mover("ITC", 412.0, 0.65),
-                            Mover("HDFCBANK", 1745.0, -0.34),
-                            Mover("WIPRO", 465.0, -1.08),
-                        ),
-                        marketOpen = false,
-                        onOpenStock = {}, onOpenIndex = {}, onRefresh = {}, onOpenSummary = {},
-                    )
-                }
-            }
-        }
-        capture("app_markets")
-    }
-
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test
-    fun appShellPortfolio() {
-        composeRule.setContent {
-            TradesTheme {
-                AppShell(1) {
-                    PortfolioScreen(
-                        positions = samplePositions(),
-                        filter = com.trades.app.domain.PortfolioFilter(),
-                        watchlists = listOf(WatchlistEntity(1, "Demo Portfolio")),
-                        onFilterChange = {}, onOpenStock = {}, onAddStock = {}, onImportCsv = {},
-                        onDeletePosition = {}, onCreateList = {}, onRenameList = { _, _ -> }, onDeleteList = {},
-                    )
-                }
-            }
-        }
-        capture("app_portfolio")
-    }
-
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test
-    fun appShellInsights() {
-        composeRule.setContent {
-            TradesTheme {
-                AppShell(2) { InsightsScreen(samplePositions()) }
-            }
-        }
-        capture("app_insights")
-    }
-
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun portfolioFilters() {
@@ -514,6 +434,22 @@ class ScreenshotTests {
         composeRule.onNodeWithText("Set date").captureRoboImage(
             File("build/test-screenshots/menu_date_picker.png").absolutePath
         )
+    }
+
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun drawerMenu() {
+        composeRule.setContent {
+            TradesTheme {
+                com.trades.app.AppDrawerContent(
+                    selected = 0,
+                    version = "1.5",
+                    onSelect = {},
+                )
+            }
+        }
+        capture("menu_drawer")
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

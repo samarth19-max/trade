@@ -6,13 +6,18 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/** (lastPrice, previousClose, day OHLC) parsed from the Yahoo v8 chart meta block. */
+/** (lastPrice, previousClose, day OHLC, identity, 52-week range) from Yahoo v8 chart meta. */
 data class YahooQuote(
     val price: Double,
     val prevClose: Double,
     val dayOpen: Double = price,
     val dayHigh: Double = price,
     val dayLow: Double = price,
+    val longName: String? = null,
+    val currency: String? = null,
+    val exchange: String? = null,
+    val fiftyTwoWeekHigh: Double? = null,
+    val fiftyTwoWeekLow: Double? = null,
 ) {
     val dayChange: Double get() = price - prevClose
     val dayChangePct: Double get() = if (prevClose > 0) dayChange / prevClose * 100.0 else 0.0
@@ -71,6 +76,11 @@ object YahooMeta {
                     dayOpen = meta.optDouble("regularMarketOpen", prevClose),
                     dayHigh = meta.optDouble("regularMarketDayHigh", price),
                     dayLow = meta.optDouble("regularMarketDayLow", price),
+                    longName = meta.optString("longName", "").ifBlank { meta.optString("shortName", "").ifBlank { null } },
+                    currency = meta.optString("currency", "").ifBlank { null },
+                    exchange = meta.optString("fullExchangeName", "").ifBlank { null },
+                    fiftyTwoWeekHigh = meta.optDouble("fiftyTwoWeekHigh", Double.NaN).takeUnless { it.isNaN() },
+                    fiftyTwoWeekLow = meta.optDouble("fiftyTwoWeekLow", Double.NaN).takeUnless { it.isNaN() },
                 )
             }
         }.getOrNull()

@@ -31,7 +31,10 @@ Kronos-AI forecast overlay on charts.
 - ⚙️ **Settings** — System/Light/Dark theme switcher (persisted), alert threshold slider, compliance section
 - 🇮🇳 **India-compliant framing** — factual observations only; the app states it is not a SEBI-registered adviser and nothing is investment advice; Indian ₹ formatting (1,23,456.78) throughout
 - 🛜 **Resilient data** — Yahoo v8 quotes with day change, NSE `.NS` symbol mapping, 60s rate-limit back-off, chart history cached in Room (network → cache → sample chain), 10s in-app refresh, 15-min background checks
-- 🎨 Paytm Money-style design system (Inter typography, navy/cyan palette), adaptive launcher icon, branded splash, edge-to-edge, bottom navigation
+- 🎨 Paytm Money-style design system (Inter typography, navy/cyan palette), adaptive launcher icon, branded splash, edge-to-edge, persistent hamburger drawer on every screen
+- 🖤 **AMOLED black dark mode** — true-black surfaces in dark theme (Settings → Theme → Dark)
+- 🔒 **Security** — HTTPS-only network config, cloud backup disabled, hardened WebView (no file/content access, no popups), no secrets or tokens shipped
+- 🕐 **Live freshness badge** — "LIVE · quotes updated Ns ago" on Markets (in-app refresh every 10s during NSE hours)
 
 ## Screens
 
@@ -53,7 +56,13 @@ Kronos-AI forecast overlay on charts.
 | --- | --- | --- |
 | ![Add stock sheet](docs/screenshots/menu_add_stock_sheet.png) | ![Date picker](docs/screenshots/menu_date_picker.png) | ![Filters](docs/screenshots/portfolio_filters.png) |
 
-| Settings (theme + alerts) | Daily summary (Kite-style) | New list | Delete-lot confirm |
+| Drawer menu | Settings (theme + alerts) | Daily summary (Kite-style) | Stock info + 52w range |
+| --- | --- | --- | --- |
+| ![Drawer](docs/screenshots/menu_drawer.png) | ![Settings](docs/screenshots/menu_settings.png) | ![Daily summary](docs/screenshots/day_summary.png) | ![Stock detail](docs/screenshots/stock_detail.png) |
+
+| New list | Delete-lot confirm | Date picker | Filters |
+| --- | --- | --- | --- |
+| ![New list](docs/screenshots/menu_new_list_dialog.png) | ![Delete lot](docs/screenshots/menu_delete_lot_dialog.png) | ![Date picker](docs/screenshots/menu_date_picker.png) | ![Filters](docs/screenshots/portfolio_filters.png) |
 | --- | --- | --- | --- |
 | ![Settings](docs/screenshots/menu_settings.png) | ![Daily summary](docs/screenshots/day_summary.png) | ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
 

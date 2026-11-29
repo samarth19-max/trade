@@ -8,7 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CandlestickChart
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -31,8 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -108,12 +112,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val TABS = listOf(
+/** Drawer destinations, in order (indices match `tab`). */
+private val DRAWER_ITEMS = listOf(
     Triple("Markets", Icons.Filled.CandlestickChart, 0),
     Triple("Portfolio", Icons.Filled.AccountBalanceWallet, 1),
     Triple("Insights", Icons.Filled.PieChart, 2),
-    Triple("Settings", Icons.Filled.Settings, 3),
+    Triple("Daily summary", Icons.Filled.Summarize, 3),
+    Triple("Settings", Icons.Filled.Settings, 4),
 )
+
+private val SCREEN_TITLES = listOf("Markets", "Portfolio", "Insights", "Daily summary", "Settings")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,7 +129,6 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
     var tab by remember { mutableIntStateOf(0) }
     var addSheetOpen by remember { mutableStateOf(false) }
     var chartRange by remember { mutableStateOf(com.trades.app.domain.ChartRange.ALL) }
-    var summaryOpen by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     // Re-arm the background alert worker on cold start if the user left it on.
@@ -160,35 +167,13 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
     val chartIsSample by vm.chartIsSample.collectAsState()
     val chartIsCached by vm.chartIsCached.collectAsState()
     val news by vm.newsFlow.collectAsState()
+    val selectedInfo by vm.selectedInfo.collectAsState()
 
     // Stock detail overlays any tab, like a pushed Paytm Money stock page.
     val openStock: (String) -> Unit = { sym ->
-        summaryOpen = false
         vm.openChart(sym)
     }
-    BackHandler(enabled = selectedSymbol != null || summaryOpen) {
-        if (selectedSymbol != null) vm.selectedSymbol.value = null else summaryOpen = false
-    }
-    if (summaryOpen && selectedSymbol == null) {
-        val dayStats by vm.dayStats.collectAsState()
-        val daySparklines by vm.daySparklines.collectAsState()
-        val favourites by vm.favourites.collectAsState()
-        LaunchedEffect(Unit) { vm.loadDaySummary() }
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            com.trades.app.ui.screens.DaySummaryScreen(
-                stats = favourites.sorted().mapNotNull { dayStats[it] },
-                indices = indices,
-                sparklines = daySparklines,
-                favourites = favourites,
-                marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
-                onToggleFavourite = { vm.toggleFavourite(it) },
-                onOpenStock = openStock,
-                onRefresh = { vm.loadDaySummary() },
-                onBack = { summaryOpen = false },
-            )
-        }
-        return
-    }
+    BackHandler(enabled = selectedSymbol != null) { vm.selectedSymbol.value = null }
     if (selectedSymbol != null) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             StockDetailScreen(
@@ -197,6 +182,7 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
                 selectedRange = chartRange,
                 isSampleData = chartIsSample,
                 isCachedData = chartIsCached,
+                info = selectedInfo,
                 position = positions.find { it.symbol == selectedSymbol },
                 news = news,
                 onRangeSelected = { range ->
@@ -210,66 +196,111 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
         return
     }
 
-    // Scaffold positions the bottom NavigationBar above the system navigation
-    // area on every Android version (10–15+ edge-to-edge included) — a plain
-    // Column could end up behind the system bar on some OEM builds.
-    androidx.compose.material3.Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                TABS.forEach { (label, icon, index) ->
-                    NavigationBarItem(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, fontWeight = FontWeight.Medium) },
-                    )
-                }
-            }
+    // One persistent drawer replaces the bottom tabs — lighter layout, works
+    // on every screen, and keeps the whole app reachable in one gesture.
+    val drawerState = androidx.compose.material3.rememberDrawerState(
+        androidx.compose.material3.DrawerValue.Closed
+    )
+    val scope = rememberCoroutineScope()
+    val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+    val alertsEnabled by settings.alertsEnabled.collectAsState(initial = false)
+    val threshold by settings.alertThreshold.collectAsState(initial = 2.0)
+    val lastQuoteAt by vm.lastQuoteAt.collectAsState()
+    val dayStats by vm.dayStats.collectAsState()
+    val daySparklines by vm.daySparklines.collectAsState()
+    val favourites by vm.favourites.collectAsState()
+
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            AppDrawerContent(
+                selected = tab,
+                version = BuildConfig.VERSION_NAME,
+                onSelect = { index ->
+                    tab = index
+                    if (index == 3) vm.loadDaySummary()
+                    scope.launch { drawerState.close() }
+                },
+            )
         },
-    ) { innerPadding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (tab) {
-                0 -> Column(Modifier.fillMaxSize()) {
-                    LaunchedEffect(Unit) { vm.refreshMarketsOnce() }
-                    MarketsScreen(
-                        indices = indices,
-                        indexSeries = indexSeries,
-                        movers = movers,
-                        marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
-                        onOpenStock = openStock,
-                        onOpenIndex = openStock,
-                        onRefresh = { vm.refreshMarketsOnce() },
-                        onOpenSummary = {
-                            summaryOpen = true
-                            vm.loadDaySummary()
-                        },
-                    )
-                }
-                1 -> PortfolioScreen(
-                    positions = com.trades.app.domain.PortfolioFilters.apply(positions, filter),
-                    filter = filter,
-                    watchlists = watchlists,
-                    onFilterChange = { vm.filter.value = it },
-                    onOpenStock = openStock,
-                    onAddStock = { addSheetOpen = true },
-                    onImportCsv = { addSheetOpen = true },
-                    onDeletePosition = { vm.deletePosition(it) },
-                    onCreateList = { vm.createList(it) },
-                    onRenameList = { id, name -> vm.renameList(id, name) },
-                    onDeleteList = { vm.deleteList(it) },
+    ) {
+        androidx.compose.material3.Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                androidx.compose.material3.TopAppBar(
+                    title = {
+                        Text(
+                            SCREEN_TITLES.getOrElse(tab) { "Trades" },
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Open menu")
+                        }
+                    },
+                    actions = {
+                        if (tab == 0 || tab == 3) {
+                            IconButton(onClick = {
+                                if (tab == 0) vm.refreshMarketsOnce() else vm.loadDaySummary()
+                            }) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                            }
+                        }
+                    },
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
                 )
-                2 -> InsightsScreen(positions)
-                3 -> {
-                    val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
-                    val alertsEnabled by settings.alertsEnabled.collectAsState(initial = false)
-                    val threshold by settings.alertThreshold.collectAsState(initial = 2.0)
-                    val scope = rememberCoroutineScope()
-                    com.trades.app.ui.screens.SettingsScreen(
+            },
+        ) { innerPadding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (tab) {
+                    0 -> Column(Modifier.fillMaxSize()) {
+                        LaunchedEffect(Unit) { vm.refreshMarketsOnce() }
+                        MarketsScreen(
+                            indices = indices,
+                            indexSeries = indexSeries,
+                            movers = movers,
+                            marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
+                            lastQuoteAt = lastQuoteAt,
+                            onOpenStock = openStock,
+                            onOpenIndex = openStock,
+                            onRefresh = { vm.refreshMarketsOnce() },
+                            onOpenSummary = { tab = 3; vm.loadDaySummary() },
+                        )
+                    }
+                    1 -> PortfolioScreen(
+                        positions = com.trades.app.domain.PortfolioFilters.apply(positions, filter),
+                        filter = filter,
+                        watchlists = watchlists,
+                        onFilterChange = { vm.filter.value = it },
+                        onOpenStock = openStock,
+                        onAddStock = { addSheetOpen = true },
+                        onImportCsv = { addSheetOpen = true },
+                        onDeletePosition = { vm.deletePosition(it) },
+                        onCreateList = { vm.createList(it) },
+                        onRenameList = { id, name -> vm.renameList(id, name) },
+                        onDeleteList = { vm.deleteList(it) },
+                    )
+                    2 -> InsightsScreen(positions, openStock)
+                    3 -> com.trades.app.ui.screens.DaySummaryScreen(
+                        stats = favourites.sorted().mapNotNull { dayStats[it] },
+                        indices = indices,
+                        sparklines = daySparklines,
+                        favourites = favourites,
+                        marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
+                        showBack = false,
+                        onToggleFavourite = { vm.toggleFavourite(it) },
+                        onOpenStock = openStock,
+                        onRefresh = { vm.loadDaySummary() },
+                        onBack = {},
+                    )
+                    4 -> com.trades.app.ui.screens.SettingsScreen(
                         themeMode = themeMode,
                         alertsEnabled = alertsEnabled,
                         alertThreshold = threshold,
@@ -288,7 +319,6 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
                         onAlertThreshold = { value -> scope.launch { settings.setAlertThreshold(value) } },
                     )
                 }
-                else -> {}
             }
         }
     }
@@ -307,6 +337,61 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
         )
     }
 }
+
+/**
+ * The persistent hamburger menu: brand header + one row per screen. Present
+ * on every tab via the Scaffold top bar, so navigation never depends on the
+ * current scroll position.
+ */
+@Composable
+fun AppDrawerContent(selected: Int, version: String, onSelect: (Int) -> Unit) {
+    androidx.compose.material3.ModalDrawerSheet {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.trades.app.ui.theme.Navy, com.trades.app.ui.theme.NavyDeep)))
+                .padding(20.dp)
+        ) {
+            Text(
+                "Trades",
+                style = MaterialTheme.typography.displaySmall,
+                color = androidx.compose.ui.graphics.Color.White,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Stocks · simplified",
+                style = MaterialTheme.typography.bodySmall,
+                color = com.trades.app.ui.theme.Cyan,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "v" + version,
+                style = MaterialTheme.typography.labelSmall,
+                color = androidx.compose.ui.graphics.Color(0xFF9FC3F5),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        DRAWER_ITEMS.forEach { (label, icon, index) ->
+            androidx.compose.material3.NavigationDrawerItem(
+                label = { Text(label) },
+                icon = { Icon(icon, contentDescription = null) },
+                selected = selected == index,
+                onClick = { onSelect(index) },
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            "Market data via Yahoo Finance (delayed).\nFactual info only — not investment advice.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
