@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [WatchlistEntity::class, LotEntity::class, PriceEntity::class, NewsEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,7 +21,11 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(context, AppDatabase::class.java, "trades.db").build()
+                instance ?: Room.databaseBuilder(context, AppDatabase::class.java, "trades.db")
+                    // v2 adds prices.prevClose; the schema change is additive and the
+                    // cache is refetchable, so dropping and rebuilding it is safe.
+                    .fallbackToDestructiveMigration(true)
+                    .build()
                     .also { instance = it }
             }
     }

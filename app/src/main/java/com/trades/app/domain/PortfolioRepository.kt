@@ -49,6 +49,7 @@ class PortfolioRepository(private val db: AppDatabase) {
                         quantity = totalQty,
                         avgCostPerShare = avg,
                         livePrice = pricesBySymbol[symbol]?.let { it.price },
+                        prevClose = pricesBySymbol[symbol]?.prevClose?.takeIf { it > 0 },
                         ageDays = ageDays,
                         lots = symbolLots.map { LotView(it.id, it.symbol, it.quantity, it.price, it.buyDate) },
                     )

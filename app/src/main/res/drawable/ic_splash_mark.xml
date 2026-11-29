@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash-screen icon: the brand mark pre-composed on a 288dp canvas with
+     the navy roundel behind it (core-splashscreen renders this full-bleed). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- roundel -->
+    <path
+        android:fillColor="#00326D"
+        android:pathData="M144,144m-96,0a96,96 0,1 1,192 0a96,96 0,1 1,-192 0" />
+    <!-- candles (scaled from the launcher mark, centered) -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M113,148h13v34h-13z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M119.5,139m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M140,133h13v29h-13z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M146.5,124m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path
+        android:fillColor="#6600B9F1"
+        android:pathData="M167,118h13v25h-13z" />
+    <path
+        android:fillColor="#00B9F1"
+        android:pathData="M173.5,109m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path
+        android:pathData="M106,194 L196,132"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="10"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M187,124 L209,117 L203,139 Z" />
+</vector>

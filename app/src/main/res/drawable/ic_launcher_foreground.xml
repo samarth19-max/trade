@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rising-chart brand mark: candlesticks + trajectory, white on brand navy.
+     Drawn inside the 108dp adaptive-icon viewport with the mark in the
+     66dp safe zone so circular/rounded masks never clip it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- ascending candlesticks -->
+    <!-- candle 1 (bull) -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M33,60h6v16h-6z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,55m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <!-- candle 2 (bull) -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M48,52h6v14h-6z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,47m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <!-- candle 3 (accent cyan) -->
+    <path
+        android:fillColor="#6600B9F1"
+        android:pathData="M63,44h6v12h-6z" />
+    <path
+        android:fillColor="#00B9F1"
+        android:pathData="M66,39m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+
+    <!-- trajectory arrow over the candles -->
+    <path
+        android:pathData="M30,72 L78,40"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M74,36 L84,33 L81,43 Z" />
+</vector>

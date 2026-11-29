@@ -12,10 +12,12 @@ android {
 
     defaultConfig {
         applicationId = "com.trades.app"
-        minSdk = 31
+        // Android 10 (API 29) is the floor per product requirements; the app
+        // runs on 29+ and upgrades its look (dynamic color) on 31+.
+        minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "1.0"
     }
 
     buildFeatures { compose = true }
@@ -31,6 +33,13 @@ android {
             isMinifyEnabled = false
         }
     }
+
+    testOptions {
+        unitTests {
+            // Needed by Robolectric so Compose UI tests can render without a device.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -40,8 +49,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.core:core-splashscreen:1.0.1")
 
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
@@ -60,4 +71,13 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("androidx.room:room-testing:2.8.5")
+    // Renders real Compose UI to PNG on the JVM (no device/emulator needed):
+    // Robolectric native graphics + androidx compose ui-test captureToImage.
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    // Roborazzi handles PNG capture of Compose UI under Robolectric native graphics.
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.79.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.79.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
