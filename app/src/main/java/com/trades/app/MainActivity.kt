@@ -209,6 +209,25 @@ private fun AddStockSheet(
     onImportCsv: (String, (Int) -> Unit) -> Unit,
     livePrices: Map<String, Double?> = emptyMap(),
 ) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        AddStockSheetContent(onAdd = onAdd, onImportCsv = onImportCsv, livePrices = livePrices)
+    }
+}
+
+/**
+ * The add-stock form. Split from the sheet wrapper so screenshots (and future
+ * full-screen variants) render the exact same UI outside a ModalBottomSheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddStockSheetContent(
+    onAdd: (String, Double, Double, Long) -> Unit,
+    onImportCsv: (String, (Int) -> Unit) -> Unit,
+    livePrices: Map<String, Double?> = emptyMap(),
+) {
     var symbol by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
@@ -251,17 +270,12 @@ private fun AddStockSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp)
-        ) {
             Text("Add a stock", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
                 "Log a buy lot into your portfolio, or import a Paytm Money holdings CSV.",
@@ -329,4 +343,4 @@ private fun AddStockSheet(
             }
         }
     }
-}
+

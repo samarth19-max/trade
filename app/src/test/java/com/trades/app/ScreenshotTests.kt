@@ -1,7 +1,34 @@
 package com.trades.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CandlestickChart
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.trades.app.data.NewsEntity
@@ -200,5 +227,289 @@ class ScreenshotTests {
             }
         }
         capture("stock_detail_candles")
+    }
+
+    // ---- Visual tour: app chrome, menus and dialogs -------------------------
+
+    /** The real app shell: screen + bottom NavigationBar, exactly like AppRoot. */
+    @Composable
+    private fun AppShell(tab: Int, content: @Composable () -> Unit) {
+        val tabs = listOf(
+            Triple("Markets", Icons.Filled.CandlestickChart, 0),
+            Triple("Portfolio", Icons.Filled.AccountBalanceWallet, 1),
+            Triple("Insights", Icons.Filled.PieChart, 2),
+        )
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { content() }
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                tabs.forEach { (label, icon, index) ->
+                    NavigationBarItem(
+                        selected = tab == index,
+                        onClick = {},
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun appShellMarkets() {
+        composeRule.setContent {
+            TradesTheme {
+                AppShell(0) {
+                    MarketsScreen(
+                        indices = sampleIndices(),
+                        indexSeries = sampleIndices().associate { it.code to sampleSeries("IDX", ChartRange.R1D).map { p -> p.close } },
+                        movers = listOf(
+                            Mover("RELIANCE", 1425.0, 1.86),
+                            Mover("TATAMOTORS", 705.0, 2.41),
+                            Mover("SBIN", 828.0, 1.12),
+                            Mover("ITC", 412.0, 0.65),
+                            Mover("HDFCBANK", 1745.0, -0.34),
+                            Mover("WIPRO", 465.0, -1.08),
+                        ),
+                        marketOpen = false,
+                        onOpenStock = {}, onOpenIndex = {}, onRefresh = {},
+                    )
+                }
+            }
+        }
+        capture("app_markets")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun appShellPortfolio() {
+        composeRule.setContent {
+            TradesTheme {
+                AppShell(1) {
+                    PortfolioScreen(
+                        positions = samplePositions(),
+                        filter = com.trades.app.domain.PortfolioFilter(),
+                        watchlists = listOf(WatchlistEntity(1, "Demo Portfolio")),
+                        onFilterChange = {}, onOpenStock = {}, onAddStock = {}, onImportCsv = {},
+                        onDeletePosition = {}, onCreateList = {}, onRenameList = { _, _ -> }, onDeleteList = {},
+                    )
+                }
+            }
+        }
+        capture("app_portfolio")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun appShellInsights() {
+        composeRule.setContent {
+            TradesTheme {
+                AppShell(2) { InsightsScreen(samplePositions()) }
+            }
+        }
+        capture("app_insights")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun portfolioFilters() {
+        composeRule.setContent {
+            TradesTheme {
+                PortfolioScreen(
+                    positions = samplePositions(),
+                    filter = com.trades.app.domain.PortfolioFilter(
+                        gain = com.trades.app.domain.GainFilter.GAINERS,
+                        sortBy = com.trades.app.domain.SortBy.PNL,
+                    ),
+                    watchlists = listOf(WatchlistEntity(1, "Demo Portfolio")),
+                    onFilterChange = {}, onOpenStock = {}, onAddStock = {}, onImportCsv = {},
+                    onDeletePosition = {}, onCreateList = {}, onRenameList = { _, _ -> }, onDeleteList = {},
+                )
+            }
+        }
+        capture("portfolio_filters")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun addStockSheetMenu() {
+        composeRule.setContent {
+            TradesTheme {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        com.trades.app.AddStockSheetContent(
+                            onAdd = { _, _, _, _ -> }, onImportCsv = { _, _ -> },
+                            livePrices = mapOf("RELIANCE" to 1425.0, "TCS" to 3140.0),
+                        )
+                    }
+                }
+            }
+        }
+        capture("menu_add_stock_sheet")
+    }
+
+    /**
+     * Mirrors com.trades.app.ui.components.TextEntryDialog's exact layout
+     * (title, field, actions) hosted in an M3-AlertDialog-shaped Card. A live
+     * TextField inside a real AlertDialog window hangs Robolectric's idling
+     * loop, so the app's own dialog can't be captured directly on the JVM.
+     */
+    @Composable
+    private fun ListDialogPreview(
+        title: String,
+        placeholder: String,
+        confirmLabel: String,
+        initialText: String = "",
+        note: String = "",
+        extraActionLabel: String? = null,
+    ) {
+        var text by remember { mutableStateOf(initialText) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.material3.Card(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.padding(24.dp),
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
+                    androidx.compose.material3.OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = { Text(placeholder) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (note.isNotEmpty()) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                        Text(
+                            note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        androidx.compose.material3.TextButton(onClick = {}, enabled = text.isNotBlank()) {
+                            Text(confirmLabel)
+                        }
+                        if (extraActionLabel != null) {
+                            androidx.compose.material3.TextButton(onClick = {}) {
+                                Text(extraActionLabel, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        androidx.compose.material3.TextButton(onClick = {}) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun newListDialog() {
+        composeRule.setContent {
+            TradesTheme {
+                ListDialogPreview(
+                    title = "New list",
+                    placeholder = "e.g. Long term",
+                    confirmLabel = "Create",
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage(
+            File("build/test-screenshots/menu_new_list_dialog.png").absolutePath
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun manageListDialog() {
+        composeRule.setContent {
+            TradesTheme {
+                ListDialogPreview(
+                    title = "Manage \u201cDemo Portfolio\u201d",
+                    placeholder = "New name",
+                    confirmLabel = "Rename",
+                    initialText = "Demo Portfolio",
+                    note = "Deleting the list also removes all its buy lots.",
+                    extraActionLabel = "Delete list",
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage(
+            File("build/test-screenshots/menu_manage_list_dialog.png").absolutePath
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun deleteLotDialog() {
+        val day = 24L * 60 * 60 * 1000
+        val withLots = position(
+            "RELIANCE", 10.0, 1240.0, 1425.0, 420,
+            lots = listOf(
+                com.trades.app.domain.LotView(1, "RELIANCE", 6.0, 1180.0, now - 420 * day),
+                com.trades.app.domain.LotView(2, "RELIANCE", 4.0, 1330.0, now - 95 * day),
+            ),
+        )
+        composeRule.setContent {
+            TradesTheme {
+                StockDetailScreen(
+                    symbol = "RELIANCE",
+                    series = sampleSeries("RELIANCE"),
+                    selectedRange = ChartRange.ALL,
+                    isSampleData = true,
+                    position = withLots,
+                    news = emptyList(),
+                    onRangeSelected = {}, onBack = {}, onDeleteLot = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        // Two lots → two delete buttons; open the confirm dialog for the first.
+        composeRule.onAllNodesWithContentDescription("Delete this lot")[0].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Delete this lot?").captureRoboImage(
+            File("build/test-screenshots/menu_delete_lot_dialog.png").absolutePath
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun datePickerMenu() {
+        composeRule.setContent {
+            TradesTheme {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    com.trades.app.AddStockSheetContent(
+                        onAdd = { _, _, _, _ -> }, onImportCsv = { _, _ -> },
+                        livePrices = emptyMap(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Pick a date").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Set date").captureRoboImage(
+            File("build/test-screenshots/menu_date_picker.png").absolutePath
+        )
     }
 }

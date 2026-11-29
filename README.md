@@ -9,25 +9,39 @@ Kronos-AI forecast overlay on charts.
 
 ## Screens
 
+### Pages (bottom navigation)
+
 | Markets | Portfolio | Insights |
 | --- | --- | --- |
-| ![Markets](docs/screenshots/markets.png) | ![Portfolio](docs/screenshots/portfolio.png) | ![Insights](docs/screenshots/insights.png) |
+| ![Markets](docs/screenshots/app_markets.png) | ![Portfolio](docs/screenshots/app_portfolio.png) | ![Insights](docs/screenshots/app_insights.png) |
 
-| Stock detail (line + Kronos AI forecast) | Stock detail (1M range) |
+### Stock page
+
+| Chart + lots + news | 1M range view |
 | --- | --- |
 | ![Stock detail](docs/screenshots/stock_detail.png) | ![Stock detail 1M](docs/screenshots/stock_detail_candles.png) |
 
-## Screens
+### Menus & dialogs
 
-| Tab | What it shows |
+| Add-stock sheet (+ Import CSV) | Date picker | Filters ("In profit" selected) |
+| --- | --- | --- |
+| ![Add stock sheet](docs/screenshots/menu_add_stock_sheet.png) | ![Date picker](docs/screenshots/menu_date_picker.png) | ![Filters](docs/screenshots/portfolio_filters.png) |
+
+| New list | Manage list (rename/delete) | Delete-lot confirm |
+| --- | --- | --- |
+| ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Manage list dialog](docs/screenshots/menu_manage_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
+
+### What each tab shows
+
+| Tab | Contents |
 | --- | --- |
-| **Markets** | NIFTY 50 / SENSEX / BANK NIFTY cards with live value, day change and a real 1-day sparkline; Top movers grid from an NSE heavyweights basket; market-hours status |
-| **Portfolio** | Navy gradient summary card (current value, invested, total returns), list chips, search, gain/sort filters, holding rows with monogram avatars, day-change pills and per-row P&L; long-press a row to remove it |
+| **Markets** | NIFTY 50 / SENSEX / BANK NIFTY cards with live value, day change and a real 1-day sparkline; Top movers grid from an NSE heavyweights basket; market-hours status; refresh button; tappable index cards |
+| **Portfolio** | Navy gradient summary card (current value, invested, total returns), list chips + New list, search, gain/sort filter chips, holding rows with monogram avatars, day-change pills and per-row P&L; FAB opens the add-stock sheet |
 | **Insights** | Allocation donut with current value in the center, weight bars per holding, invested/returns/best/worst performer stats |
-| **Stock detail** | Price header with day change + your-position P&L, 1D…ALL ranges, line/candle charts, SMA 20/50 overlays, **Kronos AI forecast** (dashed gold projection), TradingView lightweight-charts WebView toggle, company news |
+| **Stock detail** | Price header with day change + your-position P&L, Your-lots rows with per-lot delete, 1D…ALL ranges, line/candle charts, SMA 20/50 overlays, **Kronos AI forecast** (dashed gold projection), TradingView WebView toggle, company news |
 
 Plus: branded splash screen, adaptive launcher icon, bottom navigation,
-edge-to-edge layout, Add-stock sheet, and Paytm Money holdings CSV import.
+edge-to-edge layout, and Paytm Money holdings CSV import.
 
 ## Build
 
