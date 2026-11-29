@@ -2,57 +2,43 @@ package com.trades.app.sync
 
 import com.trades.app.data.AppDatabase
 import com.trades.app.data.PriceEntity
+import com.trades.app.domain.toYahooSymbol
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * Pulls latest quotes for every tracked symbol and caches them in Room.
- * Quotes are fetched in a single batched call to Yahoo Finance's spark
- * endpoint (s=1, N symbols, 1 request) — this is the "no lag, batched" path:
- * one round-trip for the whole book instead of N sequential ones.
+ *
+ * Uses Yahoo v8 chart responses (meta.regularMarketPrice + meta.previousClose)
+ * instead of the old v7 spark endpoint: v7 started requiring auth cookies
+ * (401 "Invalid Cookie") while v8 chart stays open, so quotes actually work.
+ * Requests run in parallel and each one is a tiny meta-only read.
  */
 class PriceFetcher(private val db: AppDatabase) {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
 
-    /** Batched refresh: one spark request for all symbols, all quotes in one response. */
+    /** Parallel per-symbol refresh; one v8 chart call per symbol. */
     suspend fun refresh(symbols: List<String>) = withContext(Dispatchers.IO) {
         val list = symbols.distinct()
         if (list.isEmpty()) return@withContext
         val dao = db.priceDao()
-        runCatching { spark(list) }
-            .getOrNull()
-            ?.forEach { (symbol, price) ->
-                dao.upsert(PriceEntity(symbol, price, System.currentTimeMillis()))
-            }
-    }
-
-    /** Returns symbol -> last price from the batched spark response. */
-    private fun spark(symbols: List<String>): Map<String, Double> {
-        val url = "https://query1.finance.yahoo.com/v7/finance/spark?s=${symbols.joinToString(",")}&interval=1m&range=1d"
-        val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
-        val body = http.newCall(request).execute().use { it.body?.string() } ?: return emptyMap()
-        if (body.isBlank()) return emptyMap()
-        val out = HashMap<String, Double>()
-        runCatching {
-            val results = JSONObject(body).getJSONObject("spark").getJSONArray("result")
-            for (i in 0 until results.length()) {
-                val entry = results.getJSONObject(i)
-                val symbol = entry.getString("symbol")
-                val points = entry.getJSONArray("response").getJSONObject(0).getJSONArray("dataPoints")
-                if (points.length() > 0) {
-                    val last = points.getJSONObject(points.length() - 1)
-                    val price = last.optDouble("price", Double.NaN)
-                    if (!price.isNaN()) out[symbol] = price
+        coroutineScope {
+            list.map { sym -> async { sym to YahooMeta.get(sym.toYahooSymbol()) } }
+                .forEach { deferred ->
+                    runCatching { deferred.await() }.getOrNull()?.let { (symbol, quote) ->
+                        if (quote != null) {
+                            dao.upsert(
+                                PriceEntity(
+                                    symbol = symbol,
+                                    price = quote.price,
+                                    prevClose = quote.prevClose,
+                                    updatedAt = System.currentTimeMillis(),
+                                )
+                            )
+                        }
+                    }
                 }
-            }
         }
-        return out
     }
 }

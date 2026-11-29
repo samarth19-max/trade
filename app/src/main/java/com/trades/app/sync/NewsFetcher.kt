@@ -2,6 +2,7 @@ package com.trades.app.sync
 
 import com.trades.app.data.AppDatabase
 import com.trades.app.data.NewsEntity
+import com.trades.app.domain.toYahooSymbol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -18,7 +19,7 @@ class NewsFetcher(private val db: AppDatabase) {
 
     suspend fun refresh(symbol: String) = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "https://query1.finance.yahoo.com/v1/finance/search?q=$symbol&newsCount=8"
+            val url = "https://query1.finance.yahoo.com/v1/finance/search?q=${symbol.toYahooSymbol()}&newsCount=8"
             val body = http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()).execute()
                 .use { it.body?.string() } ?: ""
             val root = JSONObject(body)

@@ -9,4 +9,6 @@ data class PriceEntity(
     @PrimaryKey val symbol: String,
     val price: Double,
     val updatedAt: Long,
+    /** Previous session close, used for the day-change pill on rows. */
+    val prevClose: Double = 0.0,
 )

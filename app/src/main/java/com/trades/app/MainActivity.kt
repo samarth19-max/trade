@@ -2,19 +2,42 @@ package com.trades.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CandlestickChart
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,110 +45,302 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import com.trades.app.data.AppDatabase
-import com.trades.app.domain.ChartRange
-import com.trades.app.domain.PortfolioFilters
 import com.trades.app.ui.PortfolioViewModel
-import com.trades.app.ui.screens.DashboardScreen
-import com.trades.app.ui.screens.HoldingsScreen
-import com.trades.app.ui.screens.StockChartScreen
-import com.trades.app.ui.screens.TradingViewChartScreen
+import com.trades.app.ui.screens.InsightsScreen
+import com.trades.app.ui.screens.MarketsScreen
+import com.trades.app.ui.screens.PortfolioScreen
+import com.trades.app.ui.screens.StockDetailScreen
 import com.trades.app.ui.theme.TradesTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val db = AppDatabase.get(this)
         val vm = PortfolioViewModel(db)
+        vm.seedDemoIfEmpty()
         setContent {
             TradesTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    RootHost(vm)
+                    AppRoot(vm)
                 }
             }
         }
     }
 }
 
+private val TABS = listOf(
+    Triple("Markets", Icons.Filled.CandlestickChart, 0),
+    Triple("Portfolio", Icons.Filled.AccountBalanceWallet, 1),
+    Triple("Insights", Icons.Filled.PieChart, 2),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RootHost(vm: PortfolioViewModel) {
+private fun AppRoot(vm: PortfolioViewModel) {
     var tab by remember { mutableIntStateOf(0) }
-    var chartRange by remember { mutableStateOf(ChartRange.ALL) }
+    var addSheetOpen by remember { mutableStateOf(false) }
+    var chartRange by remember { mutableStateOf(com.trades.app.domain.ChartRange.ALL) }
 
-    // Hardware back returns to the previous screen (the Holdings tab) instead
-    // of finishing the activity; on the first tab it falls through to the
-    // default behavior and exits the app.
-    androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
+    val lifecycler = LocalLifecycleOwner.current
 
-    // Live loop, visible-only: runs every second while the app is in the
-    // foreground (ON_RESUME), and does nothing when closed — no background work.
-    val lifecycler = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycler) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                // app visible: start ticking
-            } else if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                // app closed/backgrounded
-            }
-        }
-        lifecycler.lifecycle.addObserver(observer)
-        onDispose { lifecycler.lifecycle.removeObserver(observer) }
-    }
-    androidx.compose.runtime.LaunchedEffect(lifecycler) {
-        while (true) {
-            if (lifecycler.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+    // Live loop: quotes every 2s while the app is in the foreground; the VM
+    // gates on NSE market hours so off-hours ticks are no-ops.
+    LaunchedEffect(lifecycler) {
+        while (isActive) {
+            if (lifecycler.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 vm.refreshTick()
-                kotlinx.coroutines.delay(1_000)
+                delay(2_000)
             } else {
-                kotlinx.coroutines.delay(500)
+                delay(1_000)
             }
         }
     }
+
     val positions by vm.positions.collectAsState()
+    val indices by vm.indices.collectAsState()
+    val indexSeries by vm.indexSeries.collectAsState()
+    val movers by vm.movers.collectAsState()
     val filter by vm.filter.collectAsState()
+    val watchlists by vm.watchlists.collectAsState()
     val selectedSymbol by vm.selectedSymbol.collectAsState()
     val chartSeries by vm.chartSeries.collectAsState()
+    val chartIsSample by vm.chartIsSample.collectAsState()
     val news by vm.newsFlow.collectAsState()
-    Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Holdings") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Dashboard") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Chart") })
-        }
-        when (tab) {
-            0 -> HoldingsScreen(
-                positions = PortfolioFilters.apply(positions, filter),
-                filter = filter,
-                onFilterChange = { vm.filter.value = it },
-                onRenameList = { id, name -> vm.renameList(id, name) },
-                onOpenStock = { vm.openChart(it); tab = 2 },
+
+    // Stock detail overlays any tab, like a pushed Paytm Money stock page.
+    val openStock: (String) -> Unit = { sym ->
+        vm.openChart(sym)
+    }
+    BackHandler(enabled = selectedSymbol != null) { vm.selectedSymbol.value = null }
+    if (selectedSymbol != null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            StockDetailScreen(
+                symbol = selectedSymbol!!,
+                series = chartSeries,
+                selectedRange = chartRange,
+                isSampleData = chartIsSample,
+                position = positions.find { it.symbol == selectedSymbol },
+                news = news,
+                onRangeSelected = { range ->
+                    chartRange = range
+                    vm.loadHistory(selectedSymbol!!, range)
+                },
+                onBack = { vm.selectedSymbol.value = null },
+                onDeleteLot = { vm.deleteLot(it) },
             )
-            1 -> DashboardScreen(positions)
-            else -> {
-                val symbol = selectedSymbol
-                var tvEngine by remember { mutableStateOf(false) }
-                if (symbol != null) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            FilterChip(selected = !tvEngine, onClick = { tvEngine = false }, label = { Text("native-canvas") })
-                            FilterChip(selected = tvEngine, onClick = { tvEngine = true }, label = { Text("tradingview") })
-                        }
-                        if (tvEngine) {
-                            TradingViewChartScreen(symbol = symbol, series = chartSeries, selectedRange = chartRange)
-                        } else {
-                            StockChartScreen(
-                                symbol = symbol,
-                                series = chartSeries,
-                                selectedRange = chartRange,
-                                onRangeSelected = { chartRange = it; vm.loadHistory(symbol, it) },
-                                onBack = { tab = 0 },
-                                news = news,
-                            )
-                        }
-                    }
-                } else Text("Tap a holding to open its chart", Modifier.padding(16.dp))
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        when (tab) {
+            0 -> Column(Modifier.fillMaxSize()) {
+                LaunchedEffect(Unit) { vm.refreshMarketsOnce() }
+                MarketsScreen(
+                    indices = indices,
+                    indexSeries = indexSeries,
+                    movers = movers,
+                    marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
+                    onOpenStock = openStock,
+                    onOpenIndex = openStock,
+                    onRefresh = { vm.refreshMarketsOnce() },
+                )
+            }
+            1 -> PortfolioScreen(
+                positions = com.trades.app.domain.PortfolioFilters.apply(positions, filter),
+                filter = filter,
+                watchlists = watchlists,
+                onFilterChange = { vm.filter.value = it },
+                onOpenStock = openStock,
+                onAddStock = { addSheetOpen = true },
+                onImportCsv = { addSheetOpen = true },
+                onDeletePosition = { vm.deletePosition(it) },
+                onCreateList = { vm.createList(it) },
+                onRenameList = { id, name -> vm.renameList(id, name) },
+                onDeleteList = { vm.deleteList(it) },
+            )
+            else -> InsightsScreen(positions)
+        }
+
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            TABS.forEach { (label, icon, index) ->
+                NavigationBarItem(
+                    selected = tab == index,
+                    onClick = { tab = index },
+                    icon = { Icon(icon, contentDescription = label) },
+                    label = { Text(label, fontWeight = FontWeight.Medium) },
+                )
             }
         }
     }
+
+    if (addSheetOpen) {
+        AddStockSheet(
+            onDismiss = { addSheetOpen = false },
+            onAdd = { sym, qty, price, date ->
+                vm.addLot(sym, qty, price, date)
+                addSheetOpen = false
+            },
+            onImportCsv = { csv, done ->
+                vm.importCsv(csv) { count -> done(count) }
+            },
+            livePrices = positions.associate { it.symbol to it.livePrice },
+        )
+    }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddStockSheet(
+    onDismiss: () -> Unit,
+    onAdd: (String, Double, Double, Long) -> Unit,
+    onImportCsv: (String, (Int) -> Unit) -> Unit,
+    livePrices: Map<String, Double?> = emptyMap(),
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        AddStockSheetContent(onAdd = onAdd, onImportCsv = onImportCsv, livePrices = livePrices)
+    }
+}
+
+/**
+ * The add-stock form. Split from the sheet wrapper so screenshots (and future
+ * full-screen variants) render the exact same UI outside a ModalBottomSheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddStockSheetContent(
+    onAdd: (String, Double, Double, Long) -> Unit,
+    onImportCsv: (String, (Int) -> Unit) -> Unit,
+    livePrices: Map<String, Double?> = emptyMap(),
+) {
+    var symbol by remember { mutableStateOf("") }
+    var qty by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf("") }
+    var importMsg by remember { mutableStateOf<String?>(null) }
+    var datePickerOpen by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val livePrice = livePrices[symbol.trim().uppercase()]
+
+    if (datePickerOpen) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = System.currentTimeMillis(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { datePickerOpen = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        date = java.time.Instant.ofEpochMilli(millis)
+                            .atZone(java.time.ZoneId.of("UTC")).toLocalDate().toString()
+                    }
+                    datePickerOpen = false
+                }) { Text("Set date") }
+            },
+            dismissButton = {
+                TextButton(onClick = { datePickerOpen = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.let { csv ->
+                onImportCsv(csv) { count -> importMsg = "Imported $count lots from CSV" }
+            } ?: run { importMsg = "Couldn't read the selected file" }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp)
+    ) {
+            Text("Add a stock", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Log a buy lot into your portfolio, or import a Paytm Money holdings CSV.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val valid = symbol.isNotBlank() && (qty.toDoubleOrNull() ?: 0.0) > 0 &&
+                (price.toDoubleOrNull() ?: 0.0) > 0
+            OutlinedTextField(
+                value = symbol,
+                onValueChange = { symbol = it.uppercase() },
+                label = { Text("Symbol (NSE)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = qty,
+                onValueChange = { qty = it },
+                label = { Text("Quantity") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = price,
+                onValueChange = { price = it },
+                label = { Text("Average buy price (₹)") },
+                trailingIcon = {
+                    if (livePrice != null) {
+                        TextButton(onClick = { price = "%.2f".format(livePrice) }) {
+                            Text("Use live ₹%.2f".format(livePrice))
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = date,
+                onValueChange = { date = it },
+                label = { Text("Buy date (YYYY-MM-DD, blank = today)") },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { datePickerOpen = true }) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = "Pick a date")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = {
+                    val millis = runCatching {
+                        java.time.LocalDate.parse(date).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    }.getOrElse { System.currentTimeMillis() }
+                    onAdd(symbol.trim(), qty.toDoubleOrNull() ?: 0.0, price.toDoubleOrNull() ?: 0.0, millis)
+                },
+                enabled = valid,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) { Text("Save to portfolio") }
+            OutlinedButton(
+                onClick = { csvPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain")) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("Import Paytm Money CSV") }
+            importMsg?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+

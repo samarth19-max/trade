@@ -1,0 +1,94 @@
+# Trades — Paytm Money-style stock portfolio for Android
+
+A native Android (Jetpack Compose) stock portfolio manager for Indian markets,
+rebuilt with a Paytm Money-inspired interface: navy summary cards, index
+spotlight with live sparklines, top movers, monogram holding rows, and a
+Kronos-AI forecast overlay on charts.
+
+**Requires Android 10 (API 29) or above.**
+
+## Screens
+
+### Pages (bottom navigation)
+
+| Markets | Portfolio | Insights |
+| --- | --- | --- |
+| ![Markets](docs/screenshots/app_markets.png) | ![Portfolio](docs/screenshots/app_portfolio.png) | ![Insights](docs/screenshots/app_insights.png) |
+
+### Stock page
+
+| Chart + lots + news | 1M range view |
+| --- | --- |
+| ![Stock detail](docs/screenshots/stock_detail.png) | ![Stock detail 1M](docs/screenshots/stock_detail_candles.png) |
+
+### Menus & dialogs
+
+| Add-stock sheet (+ Import CSV) | Date picker | Filters ("In profit" selected) |
+| --- | --- | --- |
+| ![Add stock sheet](docs/screenshots/menu_add_stock_sheet.png) | ![Date picker](docs/screenshots/menu_date_picker.png) | ![Filters](docs/screenshots/portfolio_filters.png) |
+
+| New list | Manage list (rename/delete) | Delete-lot confirm |
+| --- | --- | --- |
+| ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Manage list dialog](docs/screenshots/menu_manage_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
+
+### What each tab shows
+
+| Tab | Contents |
+| --- | --- |
+| **Markets** | NIFTY 50 / SENSEX / BANK NIFTY cards with live value, day change and a real 1-day sparkline; Top movers grid from an NSE heavyweights basket; market-hours status; refresh button; tappable index cards |
+| **Portfolio** | Navy gradient summary card (current value, invested, total returns), list chips + New list, search, gain/sort filter chips, holding rows with monogram avatars, day-change pills and per-row P&L; FAB opens the add-stock sheet |
+| **Insights** | Allocation donut with current value in the center, weight bars per holding, invested/returns/best/worst performer stats |
+| **Stock detail** | Price header with day change + your-position P&L, Your-lots rows with per-lot delete, 1D…ALL ranges, line/candle charts, SMA 20/50 overlays, **Kronos AI forecast** (dashed gold projection), TradingView WebView toggle, company news |
+
+Plus: branded splash screen, adaptive launcher icon, bottom navigation,
+edge-to-edge layout, and Paytm Money holdings CSV import.
+
+## Build
+
+```bash
+# JDK 17 + Android SDK (compileSdk 36) required
+./gradlew assembleDebug
+```
+
+If the wrapper isn't generated yet: `gradle wrapper --gradle-version 8.13`.
+
+The APK lands in `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Design system
+
+Built following the ui-ux-pro-max-skill dataset rules (from the curated
+AI/developer repos list):
+
+- **Typography** — Inter (typography.csv row 60, the fintech/trading pick):
+  700/800 for headline numbers, 400 body, 500 uppercase tracked labels.
+- **Chart semantics** — bullish `#26A69A` / bearish `#EF5350` (charts.csv,
+  TradingView standard), forecast overlay in gold.
+- **Brand** — Paytm Money-style deep navy `#00326D` + cyan `#00B9F1`, white
+  paper cards, `F5F7FA` background, green/red P&L with container tints.
+- **Indian number format** — `₹1,23,456.78` lakh/crore grouping everywhere.
+
+## Technical notes
+
+- **Quotes** — Yahoo v8 chart `meta.regularMarketPrice` + `chartPreviousClose`
+  (the older v7 spark endpoint now returns 401). Symbols are transparently
+  mapped to NSE (`RELIANCE` → `RELIANCE.NS`).
+- **Live loop** — quotes every 2 s only while the app is visible and NSE is
+  open (Mon–Fri 09:15–15:30 IST); no background work when closed.
+- **Offline** — charts fall back to deterministic sample series (clearly
+  labelled in the UI) when a fetch fails; quotes fall back to last cached.
+- **Kronos** — `KronosForecaster` drift projection runs by default; drop an
+  ONNX export at `assets/models/kronos.onnx` to use the real Kronos-mini model
+  via `KronosOnnxModel` (onnxruntime-android).
+- **First run** — an empty database is seeded with a clearly-labelled
+  "Demo Portfolio" so the UI is populated immediately; add your own lots or
+  import a CSV to replace it.
+
+## Testing
+
+```bash
+./gradlew test            # portfolio logic + series math + screenshot renders
+```
+
+Screenshot tests render the real screens on the JVM via Robolectric native
+graphics and write PNGs to `app/build/test-screenshots/` — visual regression
+checking without a device.
