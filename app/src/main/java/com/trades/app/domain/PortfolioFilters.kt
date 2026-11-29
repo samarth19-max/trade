@@ -2,7 +2,12 @@ package com.trades.app.domain
 
 /** Filter/sort dimensions offered on the holdings screen. */
 enum class SortBy { NAME, DATE, QTY, COST, PNL, AGE }
-enum class GainFilter { ALL, LONG_TERM_ONLY, SHORT_TERM_ONLY, GAINERS, LOSERS }
+
+/**
+ * Gain filters. LONG_TERM_GAINERS/LOSERS isolate stocks held ≥1 year that
+ * are in profit/loss — the user's "separate long-term gain stocks" ask.
+ */
+enum class GainFilter { ALL, LONG_TERM_ONLY, SHORT_TERM_ONLY, GAINERS, LOSERS, LONG_TERM_GAINERS, LONG_TERM_LOSERS }
 
 data class PortfolioFilter(
     val text: String = "",
@@ -22,6 +27,8 @@ object PortfolioFilters {
                     GainFilter.SHORT_TERM_ONLY -> !it.isLongTerm
                     GainFilter.GAINERS -> (it.unrealizedPnl ?: 0.0) > 0
                     GainFilter.LOSERS -> (it.unrealizedPnl ?: 0.0) < 0
+                    GainFilter.LONG_TERM_GAINERS -> it.isLongTerm && (it.unrealizedPnl ?: 0.0) > 0
+                    GainFilter.LONG_TERM_LOSERS -> it.isLongTerm && (it.unrealizedPnl ?: 0.0) < 0
                     else -> true
                 }
             }

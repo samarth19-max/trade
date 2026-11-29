@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CandlestickChart
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -238,6 +239,7 @@ class ScreenshotTests {
             Triple("Markets", Icons.Filled.CandlestickChart, 0),
             Triple("Portfolio", Icons.Filled.AccountBalanceWallet, 1),
             Triple("Insights", Icons.Filled.PieChart, 2),
+            Triple("Settings", androidx.compose.material.icons.Icons.Filled.Settings, 3),
         )
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { content() }
@@ -511,5 +513,23 @@ class ScreenshotTests {
         composeRule.onNodeWithText("Set date").captureRoboImage(
             File("build/test-screenshots/menu_date_picker.png").absolutePath
         )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun settingsScreen() {
+        composeRule.setContent {
+            TradesTheme {
+                com.trades.app.ui.screens.SettingsScreen(
+                    themeMode = com.trades.app.data.ThemeMode.SYSTEM,
+                    alertsEnabled = true,
+                    alertThreshold = 2.0,
+                    onThemeMode = {},
+                    onAlertsEnabled = {},
+                    onAlertThreshold = {},
+                )
+            }
+        }
+        capture("menu_settings")
     }
 }

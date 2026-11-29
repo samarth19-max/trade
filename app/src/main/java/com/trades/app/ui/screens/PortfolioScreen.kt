@@ -58,6 +58,7 @@ import com.trades.app.ui.components.ChangePill
 import com.trades.app.ui.components.SectionLabel
 import com.trades.app.ui.components.StockAvatar
 import com.trades.app.ui.components.TextEntryDialog
+import com.trades.app.ui.theme.Gold
 import com.trades.app.ui.theme.LongTermGreen
 import com.trades.app.ui.theme.LongTermOnGreen
 import com.trades.app.ui.theme.Loss
@@ -247,6 +248,8 @@ private fun gainLabel(g: GainFilter) = when (g) {
     GainFilter.SHORT_TERM_ONLY -> "<1yr held"
     GainFilter.GAINERS -> "In profit"
     GainFilter.LOSERS -> "In loss"
+    GainFilter.LONG_TERM_GAINERS -> "LT gains"
+    GainFilter.LONG_TERM_LOSERS -> "LT losses"
 }
 
 private fun sortLabel(s: SortBy) = when (s) {
@@ -330,9 +333,16 @@ private fun HoldingRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    // Long-term holdings (≥1 year) get a gold edge + soft green tint so they
+    // read differently at a glance — a factual highlight, not a rating.
+    val longTerm = pos.isLongTerm
     Card(
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = if (longTerm) LongTermGreen.copy(alpha = 0.30f)
+            else MaterialTheme.colorScheme.surface,
+        ),
+        border = if (longTerm) androidx.compose.foundation.BorderStroke(1.5.dp, Gold) else null,
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()

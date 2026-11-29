@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome status-bar icon for price alerts (candlestick glyph). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,13h2.5v6L4,19zM7.5,7L10,7v12L7.5,19zM13.5,10h2.5v9h-2.5zM17.5,5L20,5v14h-2.5z" />
+</vector>

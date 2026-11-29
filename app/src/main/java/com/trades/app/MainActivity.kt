@@ -3,10 +3,12 @@ package com.trades.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CandlestickChart
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -43,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -52,6 +56,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.trades.app.data.AppDatabase
+import com.trades.app.data.SettingsRepository
+import com.trades.app.data.ThemeMode
 import com.trades.app.ui.PortfolioViewModel
 import com.trades.app.ui.screens.InsightsScreen
 import com.trades.app.ui.screens.MarketsScreen
@@ -59,6 +65,7 @@ import com.trades.app.ui.screens.PortfolioScreen
 import com.trades.app.ui.screens.StockDetailScreen
 import com.trades.app.ui.theme.TradesTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -68,12 +75,33 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val db = AppDatabase.get(this)
+        val settings = SettingsRepository(this)
         val vm = PortfolioViewModel(db)
         vm.seedDemoIfEmpty()
         setContent {
-            TradesTheme {
+            val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // Keep system-bar icon contrast in sync with the chosen theme,
+            // not just the OS dark mode.
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { dark },
+                )
+            }
+            TradesTheme(dark = dark) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    AppRoot(vm)
+                    AppRoot(vm, settings)
                 }
             }
         }
@@ -84,14 +112,23 @@ private val TABS = listOf(
     Triple("Markets", Icons.Filled.CandlestickChart, 0),
     Triple("Portfolio", Icons.Filled.AccountBalanceWallet, 1),
     Triple("Insights", Icons.Filled.PieChart, 2),
+    Triple("Settings", Icons.Filled.Settings, 3),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppRoot(vm: PortfolioViewModel) {
+private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
     var tab by remember { mutableIntStateOf(0) }
     var addSheetOpen by remember { mutableStateOf(false) }
     var chartRange by remember { mutableStateOf(com.trades.app.domain.ChartRange.ALL) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Re-arm the background alert worker on cold start if the user left it on.
+    LaunchedEffect(Unit) {
+        if (settings.alertsEnabled.first() == true) {
+            com.trades.app.sync.PriceSyncWorker.schedule(androidx.work.WorkManager.getInstance(context))
+        }
+    }
 
     val lifecycler = LocalLifecycleOwner.current
 
@@ -198,7 +235,32 @@ private fun AppRoot(vm: PortfolioViewModel) {
                     onRenameList = { id, name -> vm.renameList(id, name) },
                     onDeleteList = { vm.deleteList(it) },
                 )
-                else -> InsightsScreen(positions)
+                2 -> InsightsScreen(positions)
+                3 -> {
+                    val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+                    val alertsEnabled by settings.alertsEnabled.collectAsState(initial = false)
+                    val threshold by settings.alertThreshold.collectAsState(initial = 2.0)
+                    val scope = rememberCoroutineScope()
+                    com.trades.app.ui.screens.SettingsScreen(
+                        themeMode = themeMode,
+                        alertsEnabled = alertsEnabled,
+                        alertThreshold = threshold,
+                        onThemeMode = { mode -> scope.launch { settings.setThemeMode(mode) } },
+                        onAlertsEnabled = { enable ->
+                            scope.launch {
+                                settings.setAlertsEnabled(enable)
+                                val workManager = androidx.work.WorkManager.getInstance(context)
+                                if (enable) {
+                                    com.trades.app.sync.PriceSyncWorker.schedule(workManager)
+                                } else {
+                                    com.trades.app.sync.PriceSyncWorker.cancel(workManager)
+                                }
+                            }
+                        },
+                        onAlertThreshold = { value -> scope.launch { settings.setAlertThreshold(value) } },
+                    )
+                }
+                else -> {}
             }
         }
     }

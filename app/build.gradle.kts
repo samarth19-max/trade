@@ -16,11 +16,14 @@ android {
         // runs on 29+ and upgrades its look (dynamic color) on 31+.
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2"
+        versionCode = 5
+        versionName = "1.3"
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true // Settings screen shows the app version
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

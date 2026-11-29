@@ -2,9 +2,16 @@ package com.trades.app.ui.screens
 
 import android.annotation.SuppressLint
 import android.webkit.WebView
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,6 +46,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +61,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -69,6 +80,7 @@ import com.trades.app.ui.components.StockAvatar
 import com.trades.app.ui.theme.Bearish
 import com.trades.app.ui.theme.Bullish
 import com.trades.app.ui.theme.Gold
+import com.trades.app.ui.theme.LongTermGreen
 import com.trades.app.ui.theme.LongTermOnGreen
 import com.trades.app.ui.theme.Loss
 import com.trades.app.ui.theme.Profit
@@ -97,6 +109,7 @@ fun StockDetailScreen(
     var showKronos by remember { mutableStateOf(true) }
     var useTradingView by remember { mutableStateOf(false) }
     var deleteLotTarget by remember { mutableStateOf<com.trades.app.domain.LotView?>(null) }
+    var expandedNewsIds by remember { mutableStateOf(setOf<Long>()) }
     deleteLotTarget?.let { lot ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleteLotTarget = null },
@@ -348,10 +361,19 @@ fun StockDetailScreen(
                             else -> null
                         },
                         kronos = if (showKronos) kronosForecast else null,
+                        avgCost = position?.avgCostPerShare,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(320.dp),
                     )
+                    if (series.size > 60) {
+                        Text(
+                            "Drag sideways to slide into older data · pinch to zoom",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 if (isSampleData || isCachedData) {
                     Spacer(Modifier.height(6.dp))
@@ -368,6 +390,16 @@ fun StockDetailScreen(
             }
         }
 
+        // Factual analysis of YOUR position (SEBI-safe: observations only)
+        if (position != null) {
+            item {
+                val analysis = androidx.compose.runtime.remember(position, series) {
+                    com.trades.app.domain.StockAnalysis.forPosition(position, series.map { it.close })
+                }
+                AnalysisCard(analysis)
+            }
+        }
+
         // News
         if (news.isNotEmpty()) {
             item {
@@ -380,46 +412,117 @@ fun StockDetailScreen(
             items(news.take(5), key = { it.id }) { n ->
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val openable = n.url.isNotBlank()
+                val expanded = n.id in expandedNewsIds
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                         .fillMaxWidth()
-                        .then(
-                            if (openable) Modifier.clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            android.content.Intent.ACTION_VIEW,
-                                            android.net.Uri.parse(n.url),
-                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            } else Modifier
-                        ),
+                        .clickable {
+                            // Tap the bar to expand/collapse the full headline.
+                            expandedNewsIds = if (expanded) expandedNewsIds - n.id else expandedNewsIds + n.id
+                        },
                 ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(n.headline, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Column(
+                        Modifier
+                            .padding(12.dp)
+                            .animateContentSize()
+                    ) {
+                        Text(
+                            n.headline,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = if (expanded) Int.MAX_VALUE else 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                formatNewsTime(n.publishedAt),
+                                formatNewsTime(n.publishedAt) +
+                                    (if (n.headline.length > 80 && !expanded) " · tap for full headline" else ""),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             )
                             if (openable) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "· Tap to read",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                androidx.compose.material3.IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(n.url),
+                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.OpenInNew,
+                                        contentDescription = "Open article in browser",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Short, factual analysis of the user's own position. Long-term holdings
+ * (≥1 year) are presented on a gold-edged green card — a factual highlight,
+ * never a rating or recommendation.
+ */
+@Composable
+private fun AnalysisCard(analysis: com.trades.app.domain.StockAnalysis.Insight) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (analysis.isLongTerm) LongTermGreen.copy(alpha = 0.30f)
+            else MaterialTheme.colorScheme.surface,
+        ),
+        border = if (analysis.isLongTerm) androidx.compose.foundation.BorderStroke(1.5.dp, Gold) else null,
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                analysis.headline,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (analysis.isLongTerm) LongTermOnGreen else MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(8.dp))
+            analysis.facts.forEach { fact ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (analysis.isLongTerm) LongTermOnGreen else MaterialTheme.colorScheme.primary)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        fact,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Text(
+                analysis.disclaimer,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -443,7 +546,9 @@ private fun formatLotDate(epochMs: Long): String {
         .toString()
 }
 
-// ---- Native canvas chart (history 80% + forecast zone 20%) ------------------
+// ---- Native canvas chart: interactive viewport (Paytm Money-style) ---------
+// Drag horizontally to slide back into older data, pinch to zoom. The Y-axis
+// auto-fits the visible window, like every trading app.
 
 private const val FORECAST_ZONE = 0.18f
 
@@ -453,15 +558,71 @@ private fun NativeChart(
     type: ChartType,
     sma: List<Double?>?,
     kronos: List<Double>?,
+    avgCost: Double?,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Color.Transparent)) {
-        if (series.isEmpty()) return@Canvas
-        val historyWidth = size.width * (1f - if (kronos.isNullOrEmpty()) 0f else FORECAST_ZONE)
-        val minT = series.minOf { it.time }.toDouble()
-        val maxT = series.maxOf { it.time }.toDouble()
-        val lo = series.minOf { minOf(it.low, it.open, it.close) }
-        val hi = series.maxOf { maxOf(it.high, it.open, it.close) }
+    // zoom = fraction of the series visible (1f = everything); endIdx = the
+    // index at the right edge of the viewport. Both reset per new series.
+    var zoom by remember(series) { mutableFloatStateOf(1f) }
+    var endIdx by remember(series) { mutableIntStateOf(series.lastIndex) }
+
+    if (series.isEmpty()) {
+        Canvas(modifier = modifier.clip(RoundedCornerShape(14.dp))) { return@Canvas }
+        return
+    }
+
+    val visibleCount = (series.size * zoom).toInt().coerceIn(10, series.size)
+    val end = endIdx.coerceIn(visibleCount - 1, series.lastIndex)
+    val start = (end - visibleCount + 1).coerceIn(0, series.lastIndex)
+    val view = series.subList(start, end + 1)
+    val viewSma = sma?.subList(start, end + 1)
+    val atLatest = end == series.lastIndex
+
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Transparent)
+            // Two-finger pinch + pan (single finger stays free for page scroll).
+            .pointerInput(series.size) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.count { it.pressed }
+                        if (pressed >= 2) {
+                            val zoomChange = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (zoomChange != 1f || pan.x != 0f) {
+                                val oldVisible = (series.size * zoom).toInt().coerceIn(10, series.size)
+                                zoom = (zoom / zoomChange).coerceIn(10f / series.size, 1f)
+                                val newVisible = (series.size * zoom).toInt().coerceIn(10, series.size)
+                                var e = endIdx
+                                // Zoom anchored at the right edge (latest stays put).
+                                if (e >= series.lastIndex) e -= (oldVisible - newVisible)
+                                // Pan: dragging right reveals older data.
+                                e -= (pan.x / size.width.toFloat().coerceAtLeast(1f) * newVisible).toInt()
+                                endIdx = e
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            // Single-finger horizontal drag pans (vertical scroll passes through).
+            .pointerInput(series.size) {
+                detectHorizontalDragGestures { change, amount ->
+                    if (visibleCount < series.size) {
+                        endIdx -= (amount / size.width.toFloat().coerceAtLeast(1f) * visibleCount).toInt()
+                        change.consume()
+                    }
+                }
+            },
+    ) {
+        val historyWidth = size.width * (1f - if (kronos.isNullOrEmpty() || !atLatest) 0f else FORECAST_ZONE)
+        val minT = view.minOf { it.time }.toDouble()
+        val maxT = view.maxOf { it.time }.toDouble()
+        val lo = view.minOf { minOf(it.low, it.open, it.close) }
+        val hi = view.maxOf { maxOf(it.high, it.open, it.close) }
         val pad = (hi - lo) * 0.06
         val yLo = lo - pad
         val yHi = hi + pad
@@ -476,12 +637,25 @@ private fun NativeChart(
             drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
         }
 
-        when (type) {
-            ChartType.LINE -> drawLineChart(series, ::x, ::y, historyWidth)
-            ChartType.CANDLE -> drawCandles(series, ::x, ::y)
+        // Your average-cost reference line (dashed) when visible in range
+        if (avgCost != null && avgCost in yLo..yHi) {
+            drawLine(
+                Gold.copy(alpha = 0.8f),
+                Offset(0f, y(avgCost)),
+                Offset(size.width, y(avgCost)),
+                strokeWidth = 1.5f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+            )
         }
-        if (sma != null) drawSma(series.map { it.time }, sma, ::x, ::y)
-        if (kronos != null && kronos.isNotEmpty()) drawKronos(series, kronos, ::x, ::y, historyWidth)
+
+        when (type) {
+            ChartType.LINE -> drawLineChart(view, ::x, ::y, historyWidth)
+            ChartType.CANDLE -> drawCandles(view, ::x, ::y)
+        }
+        if (viewSma != null) drawSma(view.map { it.time }, viewSma, ::x, ::y)
+        if (kronos != null && kronos.isNotEmpty() && atLatest) {
+            drawKronos(view, kronos, ::x, ::y, historyWidth)
+        }
     }
 }
 

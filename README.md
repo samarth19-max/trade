@@ -27,9 +27,9 @@ Kronos-AI forecast overlay on charts.
 | --- | --- | --- |
 | ![Add stock sheet](docs/screenshots/menu_add_stock_sheet.png) | ![Date picker](docs/screenshots/menu_date_picker.png) | ![Filters](docs/screenshots/portfolio_filters.png) |
 
-| New list | Manage list (rename/delete) | Delete-lot confirm |
-| --- | --- | --- |
-| ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Manage list dialog](docs/screenshots/menu_manage_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
+| Settings (theme + alerts) | New list | Manage list (rename/delete) | Delete-lot confirm |
+| --- | --- | --- | --- |
+| ![Settings](docs/screenshots/menu_settings.png) | ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Manage list dialog](docs/screenshots/menu_manage_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
 
 ### What each tab shows
 
@@ -42,6 +42,24 @@ Kronos-AI forecast overlay on charts.
 
 Plus: branded splash screen, adaptive launcher icon, bottom navigation,
 edge-to-edge layout, and Paytm Money holdings CSV import.
+
+### v1.3 highlights
+
+- **Settings tab** — System/Light/Dark theme switcher (DataStore-persisted), opt-in
+  price-change notifications with a configurable threshold (max 3 per check,
+  factual text only), and a SEBI-compliance section. `POST_NOTIFICATIONS` is
+  runtime-requested on Android 13+; alerts are OFF by default.
+- **Interactive charts** — drag sideways to slide into older sessions, pinch to
+  zoom; Y-axis auto-fits the visible window; your average cost is drawn as a
+  gold dashed line; Kronos forecast renders when viewing the latest edge.
+- **Long-term analysis** — holdings ≥1 year get a gold edge + green tint on the
+  portfolio list and a dedicated factual analysis card on the stock page
+  (holding period, total return, price-vs-cost, 50-session trend, LTCG note —
+  observations only, never advice).
+- **Filters** — new "LT gains" / "LT losses" chips isolate long-term holdings
+  in profit/loss.
+- **Expandable news** — tap a headline bar to expand the full text; the ↗ button
+  opens the article in the browser.
 
 ## Build
 
