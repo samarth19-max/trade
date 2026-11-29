@@ -1,6 +1,7 @@
 package com.trades.app.sync
 
 import com.trades.app.data.AppDatabase
+import com.trades.app.data.ChartCacheEntity
 import com.trades.app.domain.ChartRange
 import com.trades.app.domain.OhlcPoint
 import com.trades.app.domain.toYahooSymbol
@@ -12,34 +13,81 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Pulls historical OHLC series per symbol/range from Yahoo Finance v8 for the
- * per-stock chart screens. Only used on demand (when a stock is opened), so
- * the live loop stays cheap. When the network fails and nothing is cached the
- * UI falls back to [SampleData] so the screen stays usable offline.
+ * OHLC history per symbol/range with a three-tier fallback, so the chart
+ * always has something real to show:
+ *
+ *   1. network (Yahoo v8) — saved to the chart_cache table on success
+ *   2. chart_cache — the last successful fetch for this symbol/range
+ *   3. SampleData — deterministic placeholder, clearly labelled in the UI
+ *
+ * During a Yahoo rate-limit cooldown ([YahooMeta.inCooldown]) tiers 1 is
+ * skipped entirely, which is what makes "previous data" survive throttle
+ * windows instead of being replaced by samples.
  */
 class HistoryFetcher(private val db: AppDatabase) {
     private val http = OkHttpClient()
 
-    /** True when the last fetch failed and the UI is showing generated sample data. */
+    /** UI flags for the last fetch: true when tier 2/3 was used. */
     var lastWasSample: Boolean = false
+        private set
+    var lastFromCache: Boolean = false
         private set
 
     suspend fun fetch(symbol: String, range: ChartRange): List<OhlcPoint> =
         withContext(Dispatchers.IO) {
-            val url = "https://query1.finance.yahoo.com/v8/finance/chart/${symbol.toYahooSymbol()}" +
+            if (YahooMeta.inCooldown()) {
+                return@withContext cacheOrSample(symbol, range)
+            }
+            val url = "https://query2.finance.yahoo.com/v8/finance/chart/${symbol.toYahooSymbol()}" +
                 "?interval=${range.interval}&range=${range.yahooRange}"
             try {
                 val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
                 http.newCall(request).execute().use { r ->
+                    if (r.code == 429) {
+                        YahooMeta.forceCooldown()
+                        return@use cacheOrSample(symbol, range)
+                    }
                     val parsed = parse(r.body?.string() ?: "")
-                    lastWasSample = parsed.isEmpty()
-                    if (parsed.isEmpty()) SampleData.ohlc(symbol, range) else parsed
+                    if (parsed.isEmpty()) {
+                        cacheOrSample(symbol, range)
+                    } else {
+                        saveCache(symbol, range, parsed)
+                        lastWasSample = false
+                        lastFromCache = false
+                        parsed
+                    }
                 }
             } catch (e: Exception) {
-                lastWasSample = true
-                SampleData.ohlc(symbol, range)
+                cacheOrSample(symbol, range)
             }
         }
+
+    private suspend fun cacheOrSample(symbol: String, range: ChartRange): List<OhlcPoint> {
+        val cached = runCatching { db.chartCacheDao().get(symbol, range.name) }.getOrNull()
+        val points = cached?.let { decode(it.points) } ?: emptyList()
+        return if (points.isNotEmpty()) {
+            lastWasSample = false
+            lastFromCache = true
+            points
+        } else {
+            lastWasSample = true
+            lastFromCache = false
+            SampleData.ohlc(symbol, range)
+        }
+    }
+
+    private suspend fun saveCache(symbol: String, range: ChartRange, points: List<OhlcPoint>) {
+        runCatching {
+            db.chartCacheDao().put(
+                ChartCacheEntity(
+                    symbol = symbol,
+                    range = range.name,
+                    points = encode(points),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
 
     private fun parse(body: String): List<OhlcPoint> {
         if (body.isBlank()) return emptyList()
@@ -61,13 +109,41 @@ class HistoryFetcher(private val db: AppDatabase) {
         }
         return out
     }
+
+    private fun encode(points: List<OhlcPoint>): String {
+        val arr = JSONArray()
+        points.forEach { p ->
+            arr.put(
+                JSONObject()
+                    .put("t", p.time).put("o", p.open).put("h", p.high)
+                    .put("l", p.low).put("c", p.close).put("v", p.volume)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decode(json: String): List<OhlcPoint> = runCatching {
+        val arr = JSONArray(json)
+        (0 until arr.length()).mapNotNull { i ->
+            val p = arr.getJSONObject(i)
+            OhlcPoint(
+                time = p.getLong("t"),
+                open = p.getDouble("o"),
+                high = p.getDouble("h"),
+                low = p.getDouble("l"),
+                close = p.getDouble("c"),
+                volume = p.optLong("v", 0),
+            )
+        }
+    }.getOrDefault(emptyList())
 }
 
 /**
- * Deterministic pseudo-random sample series used ONLY when a live fetch fails
- * and nothing is cached, so charts stay usable offline. Seeded by the symbol
- * and range so the same request always renders the same shape (no flicker),
- * and the UI labels it as sample data — never presented as real quotes.
+ * Deterministic pseudo-random sample series used ONLY when both the network
+ * and the cache are unavailable, so charts stay usable offline. Seeded by the
+ * symbol and range so the same request always renders the same shape (no
+ * flicker), and the UI labels it as sample data — never presented as real
+ * quotes.
  */
 object SampleData {
     fun ohlc(symbol: String, range: ChartRange, now: Long = System.currentTimeMillis()): List<OhlcPoint> {

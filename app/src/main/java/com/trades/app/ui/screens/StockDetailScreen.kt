@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.webkit.WebView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,6 +90,7 @@ fun StockDetailScreen(
     onRangeSelected: (ChartRange) -> Unit,
     onBack: () -> Unit,
     onDeleteLot: (Long) -> Unit = {},
+    isCachedData: Boolean = false,
 ) {
     var chartType by remember { mutableStateOf(ChartType.LINE) }
     var indicator by remember { mutableStateOf(IndicatorFilter.NONE) }
@@ -116,7 +119,9 @@ fun StockDetailScreen(
     val kronosForecast = remember(closes) { KronosForecaster().forecast(closes, 30) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         // Top bar
@@ -348,10 +353,13 @@ fun StockDetailScreen(
                             .height(320.dp),
                     )
                 }
-                if (isSampleData) {
+                if (isSampleData || isCachedData) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Showing sample data — live chart unavailable (offline or market data fetch failed).",
+                        when {
+                            isCachedData -> "Showing your last synced chart data (offline or market data throttled) — it refreshes automatically."
+                            else -> "Showing sample data — no live or cached chart available yet for this range."
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -370,21 +378,45 @@ fun StockDetailScreen(
                 }
             }
             items(news.take(5), key = { it.id }) { n ->
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val openable = n.url.isNotBlank()
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier
                         .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .then(
+                            if (openable) Modifier.clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(n.url),
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            } else Modifier
+                        ),
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         Text(n.headline, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            formatNewsTime(n.publishedAt),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                formatNewsTime(n.publishedAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (openable) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "· Tap to read",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -95,15 +95,18 @@ private fun AppRoot(vm: PortfolioViewModel) {
 
     val lifecycler = LocalLifecycleOwner.current
 
-    // Live loop: quotes every 2s while the app is in the foreground; the VM
-    // gates on NSE market hours so off-hours ticks are no-ops.
+    // Live loop: quotes every 10s while the app is in the foreground. 10s (not
+    // 2s) keeps the app well inside Yahoo's per-IP rate limits on mobile
+    // carriers — polling faster than that gets the whole app HTTP-429'd and
+    // charts fall back to cached data. The VM also gates on NSE market hours
+    // so off-hours ticks are no-ops.
     LaunchedEffect(lifecycler) {
         while (isActive) {
             if (lifecycler.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 vm.refreshTick()
-                delay(2_000)
+                delay(10_000)
             } else {
-                delay(1_000)
+                delay(2_000)
             }
         }
     }
@@ -117,6 +120,7 @@ private fun AppRoot(vm: PortfolioViewModel) {
     val selectedSymbol by vm.selectedSymbol.collectAsState()
     val chartSeries by vm.chartSeries.collectAsState()
     val chartIsSample by vm.chartIsSample.collectAsState()
+    val chartIsCached by vm.chartIsCached.collectAsState()
     val news by vm.newsFlow.collectAsState()
 
     // Stock detail overlays any tab, like a pushed Paytm Money stock page.
@@ -131,6 +135,7 @@ private fun AppRoot(vm: PortfolioViewModel) {
                 series = chartSeries,
                 selectedRange = chartRange,
                 isSampleData = chartIsSample,
+                isCachedData = chartIsCached,
                 position = positions.find { it.symbol == selectedSymbol },
                 news = news,
                 onRangeSelected = { range ->
@@ -144,44 +149,56 @@ private fun AppRoot(vm: PortfolioViewModel) {
         return
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        when (tab) {
-            0 -> Column(Modifier.fillMaxSize()) {
-                LaunchedEffect(Unit) { vm.refreshMarketsOnce() }
-                MarketsScreen(
-                    indices = indices,
-                    indexSeries = indexSeries,
-                    movers = movers,
-                    marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
-                    onOpenStock = openStock,
-                    onOpenIndex = openStock,
-                    onRefresh = { vm.refreshMarketsOnce() },
-                )
+    // Scaffold positions the bottom NavigationBar above the system navigation
+    // area on every Android version (10–15+ edge-to-edge included) — a plain
+    // Column could end up behind the system bar on some OEM builds.
+    androidx.compose.material3.Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                TABS.forEach { (label, icon, index) ->
+                    NavigationBarItem(
+                        selected = tab == index,
+                        onClick = { tab = index },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, fontWeight = FontWeight.Medium) },
+                    )
+                }
             }
-            1 -> PortfolioScreen(
-                positions = com.trades.app.domain.PortfolioFilters.apply(positions, filter),
-                filter = filter,
-                watchlists = watchlists,
-                onFilterChange = { vm.filter.value = it },
-                onOpenStock = openStock,
-                onAddStock = { addSheetOpen = true },
-                onImportCsv = { addSheetOpen = true },
-                onDeletePosition = { vm.deletePosition(it) },
-                onCreateList = { vm.createList(it) },
-                onRenameList = { id, name -> vm.renameList(id, name) },
-                onDeleteList = { vm.deleteList(it) },
-            )
-            else -> InsightsScreen(positions)
-        }
-
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-            TABS.forEach { (label, icon, index) ->
-                NavigationBarItem(
-                    selected = tab == index,
-                    onClick = { tab = index },
-                    icon = { Icon(icon, contentDescription = label) },
-                    label = { Text(label, fontWeight = FontWeight.Medium) },
+        },
+    ) { innerPadding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (tab) {
+                0 -> Column(Modifier.fillMaxSize()) {
+                    LaunchedEffect(Unit) { vm.refreshMarketsOnce() }
+                    MarketsScreen(
+                        indices = indices,
+                        indexSeries = indexSeries,
+                        movers = movers,
+                        marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
+                        onOpenStock = openStock,
+                        onOpenIndex = openStock,
+                        onRefresh = { vm.refreshMarketsOnce() },
+                    )
+                }
+                1 -> PortfolioScreen(
+                    positions = com.trades.app.domain.PortfolioFilters.apply(positions, filter),
+                    filter = filter,
+                    watchlists = watchlists,
+                    onFilterChange = { vm.filter.value = it },
+                    onOpenStock = openStock,
+                    onAddStock = { addSheetOpen = true },
+                    onImportCsv = { addSheetOpen = true },
+                    onDeletePosition = { vm.deletePosition(it) },
+                    onCreateList = { vm.createList(it) },
+                    onRenameList = { id, name -> vm.renameList(id, name) },
+                    onDeleteList = { vm.deleteList(it) },
                 )
+                else -> InsightsScreen(positions)
             }
         }
     }

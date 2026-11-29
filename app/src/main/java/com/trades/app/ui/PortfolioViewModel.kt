@@ -80,8 +80,10 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         refresher.refresh(symbols)
         if (tickCount % 3 == 1L && marketJob?.isActive != true) {
             marketJob = viewModelScope.launch {
-                indices.value = IndexFetcher.fetch()
-                movers.value = fetchMovers()
+                // During a Yahoo cooldown a failed refresh must never wipe the
+                // good data already on screen — accept non-empty results only.
+                IndexFetcher.fetch().takeIf { it.isNotEmpty() }?.let { indices.value = it }
+                fetchMovers().takeIf { it.isNotEmpty() }?.let { movers.value = it }
             }
         }
     }
@@ -96,14 +98,16 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     /** One-off refresh the UI can trigger on first entry to a screen. */
     fun refreshMarketsOnce() {
         viewModelScope.launch {
-            indices.value = IndexFetcher.fetch()
-            movers.value = fetchMovers()
-            val series = indices.value.associate { idx ->
-                idx.code to com.trades.app.sync.HistoryFetcher(db)
-                    .fetch(idx.code, com.trades.app.domain.ChartRange.R1D)
-                    .map { it.close }
+            IndexFetcher.fetch().takeIf { it.isNotEmpty() }?.let { indices.value = it }
+            fetchMovers().takeIf { it.isNotEmpty() }?.let { movers.value = it }
+            if (indices.value.isNotEmpty()) {
+                val series = indices.value.associate { idx ->
+                    idx.code to com.trades.app.sync.HistoryFetcher(db)
+                        .fetch(idx.code, com.trades.app.domain.ChartRange.R1D)
+                        .map { it.close }
+                }
+                indexSeries.value = series
             }
-            indexSeries.value = series
         }
     }
 
@@ -195,6 +199,9 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     val selectedSymbol = MutableStateFlow<String?>(null)
     val chartSeries = MutableStateFlow<List<com.trades.app.domain.OhlcPoint>>(emptyList())
     val chartIsSample = MutableStateFlow(false)
+
+    /** True when the chart shows the last real fetch from cache (offline/throttled). */
+    val chartIsCached = MutableStateFlow(false)
     val newsFlow = selectedSymbol.flatMapLatest { sym ->
         db.newsDao().observeForSymbol(sym ?: "")
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -205,6 +212,7 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         viewModelScope.launch {
             val series = history.fetch(symbol, com.trades.app.domain.ChartRange.ALL)
             chartIsSample.value = history.lastWasSample
+            chartIsCached.value = history.lastFromCache
             chartSeries.value = series
         }
         viewModelScope.launch { newsFetcher.refresh(symbol) }
@@ -215,6 +223,7 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         viewModelScope.launch {
             val series = history.fetch(symbol, range)
             chartIsSample.value = history.lastWasSample
+            chartIsCached.value = history.lastFromCache
             chartSeries.value = series
         }
     }

@@ -19,7 +19,7 @@ class NewsFetcher(private val db: AppDatabase) {
 
     suspend fun refresh(symbol: String) = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "https://query1.finance.yahoo.com/v1/finance/search?q=${symbol.toYahooSymbol()}&newsCount=8"
+            val url = "https://query2.finance.yahoo.com/v1/finance/search?q=${symbol.toYahooSymbol()}&newsCount=8"
             val body = http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()).execute()
                 .use { it.body?.string() } ?: ""
             val root = JSONObject(body)
