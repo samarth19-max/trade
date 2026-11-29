@@ -16,8 +16,8 @@ android {
         // runs on 29+ and upgrades its look (dynamic color) on 31+.
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3"
+        versionCode = 6
+        versionName = "1.4"
     }
 
     buildFeatures {

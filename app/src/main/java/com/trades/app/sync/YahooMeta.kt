@@ -6,8 +6,14 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/** (lastPrice, previousClose) parsed from the Yahoo v8 chart meta block. */
-data class YahooQuote(val price: Double, val prevClose: Double) {
+/** (lastPrice, previousClose, day OHLC) parsed from the Yahoo v8 chart meta block. */
+data class YahooQuote(
+    val price: Double,
+    val prevClose: Double,
+    val dayOpen: Double = price,
+    val dayHigh: Double = price,
+    val dayLow: Double = price,
+) {
     val dayChange: Double get() = price - prevClose
     val dayChangePct: Double get() = if (prevClose > 0) dayChange / prevClose * 100.0 else 0.0
 }
@@ -58,9 +64,13 @@ object YahooMeta {
                     .getJSONObject(0).getJSONObject("meta")
                 val price = meta.optDouble("regularMarketPrice", Double.NaN)
                 if (price.isNaN()) return null
+                val prevClose = meta.optDouble("chartPreviousClose", meta.optDouble("previousClose", price))
                 YahooQuote(
-                    price,
-                    meta.optDouble("chartPreviousClose", meta.optDouble("previousClose", price)),
+                    price = price,
+                    prevClose = prevClose,
+                    dayOpen = meta.optDouble("regularMarketOpen", prevClose),
+                    dayHigh = meta.optDouble("regularMarketDayHigh", price),
+                    dayLow = meta.optDouble("regularMarketDayLow", price),
                 )
             }
         }.getOrNull()

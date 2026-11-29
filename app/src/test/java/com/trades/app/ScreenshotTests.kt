@@ -140,6 +140,7 @@ class ScreenshotTests {
                     onOpenStock = {},
                     onOpenIndex = {},
                     onRefresh = {},
+                    onOpenSummary = {},
                 )
             }
         }
@@ -274,7 +275,7 @@ class ScreenshotTests {
                             Mover("WIPRO", 465.0, -1.08),
                         ),
                         marketOpen = false,
-                        onOpenStock = {}, onOpenIndex = {}, onRefresh = {},
+                        onOpenStock = {}, onOpenIndex = {}, onRefresh = {}, onOpenSummary = {},
                     )
                 }
             }
@@ -531,5 +532,37 @@ class ScreenshotTests {
             }
         }
         capture("menu_settings")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun daySummaryScreen() {
+        composeRule.setContent {
+            TradesTheme {
+                com.trades.app.ui.screens.DaySummaryScreen(
+                    stats = listOf(
+                        com.trades.app.sync.DayStat("RELIANCE", 1418.0, 1432.5, 1410.2, 1425.0, 1399.0),
+                        com.trades.app.sync.DayStat("TCS", 3128.0, 3151.9, 3115.4, 3140.0, 3109.0),
+                        com.trades.app.sync.DayStat("HDFCBANK", 1751.0, 1758.3, 1731.6, 1745.0, 1749.0),
+                        com.trades.app.sync.DayStat("INFY", 1622.0, 1628.0, 1599.8, 1615.0, 1619.0),
+                    ),
+                    indices = sampleIndices(),
+                    sparklines = sampleIndices().associate { it.code to sampleSeries("IDX", ChartRange.R1D).map { p -> p.close } } +
+                        mapOf(
+                            "RELIANCE" to sampleSeries("RELIANCE", ChartRange.R1D).map { it.close },
+                            "TCS" to sampleSeries("TCS", ChartRange.R1D).map { it.close },
+                            "HDFCBANK" to sampleSeries("HDFCBANK", ChartRange.R1D).map { it.close },
+                            "INFY" to sampleSeries("INFY", ChartRange.R1D).map { it.close },
+                        ),
+                    favourites = setOf("RELIANCE", "TCS", "HDFCBANK", "INFY"),
+                    marketOpen = false,
+                    onToggleFavourite = {},
+                    onOpenStock = {},
+                    onRefresh = {},
+                    onBack = {},
+                )
+            }
+        }
+        capture("day_summary")
     }
 }

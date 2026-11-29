@@ -5,7 +5,33 @@ rebuilt with a Paytm Money-inspired interface: navy summary cards, index
 spotlight with live sparklines, top movers, monogram holding rows, and a
 Kronos-AI forecast overlay on charts.
 
-**Requires Android 10 (API 29) or above.**
+**Requires Android 10 (API 29) or above.** Runs on all newer Android versions
+(15/16+ edge-to-edge handled).
+
+## Features
+
+**Markets & data**
+- 📊 **Markets home** — NIFTY 50 / SENSEX / BANK NIFTY cards with live value, day change and real 1-day sparklines; market-hours status; refresh button
+- 🔥 **Top movers** — day gainers/losers from an NSE heavyweights basket, tappable into charts
+- ⭐ **Favourites & daily summary** — star any stock; a Kite-inspired *Today's summary* page recaps the session for your favourites: advances/declines banner, best & worst performer, and per-stock **O/H/L/C columns with sparklines** (Zerodha Kite style)
+- 📈 **Interactive charts** — drag sideways to slide into older data, pinch to zoom, auto-fitting Y-axis, gold dashed **average-cost line**, line & candlestick modes, SMA 20/50 overlays, 1D→ALL ranges
+- 🤖 **Kronos AI forecast** — dashed gold projection of the next 30 closes (drift model by default; drop in `assets/models/kronos.onnx` for the real Kronos-mini via ONNX Runtime)
+- 🔗 **TradingView charts** — vendored lightweight-charts in a WebView as an alternate engine
+- 🗞 **Company news** — expandable headlines, open-in-browser
+
+**Portfolio & analysis**
+- 💼 **Portfolio** — navy summary card (current value / invested / returns), multiple named lists, search, filters & sorting, monogram holding rows
+- 🟡 **Long-term highlighting** — holdings ≥1 year get a gold edge + green tint everywhere, plus dedicated factual analysis cards (period, return, price-vs-cost, 50-session trend, LTCG note)
+- 🧮 **Insights** — allocation donut, weight bars, invested/returns stats, best & worst performers
+- 🧾 **Lots** — per-lot rows with holding age, per-lot P&L and delete; avg-cost weighting across lots
+- 📥 **Paytm Money CSV import** + add-stock sheet with date picker and live-price prefill
+
+**Alerts, settings & compliance**
+- 🔔 **Price-change notifications** — opt-in, configurable % threshold, factual text only ("RELIANCE up 2.4% today… Not investment advice"), deduped, max 3/check, NSE-hours gated, plus a one-time 1-year long-term milestone alert
+- ⚙️ **Settings** — System/Light/Dark theme switcher (persisted), alert threshold slider, compliance section
+- 🇮🇳 **India-compliant framing** — factual observations only; the app states it is not a SEBI-registered adviser and nothing is investment advice; Indian ₹ formatting (1,23,456.78) throughout
+- 🛜 **Resilient data** — Yahoo v8 quotes with day change, NSE `.NS` symbol mapping, 60s rate-limit back-off, chart history cached in Room (network → cache → sample chain), 10s in-app refresh, 15-min background checks
+- 🎨 Paytm Money-style design system (Inter typography, navy/cyan palette), adaptive launcher icon, branded splash, edge-to-edge, bottom navigation
 
 ## Screens
 
@@ -27,9 +53,9 @@ Kronos-AI forecast overlay on charts.
 | --- | --- | --- |
 | ![Add stock sheet](docs/screenshots/menu_add_stock_sheet.png) | ![Date picker](docs/screenshots/menu_date_picker.png) | ![Filters](docs/screenshots/portfolio_filters.png) |
 
-| Settings (theme + alerts) | New list | Manage list (rename/delete) | Delete-lot confirm |
+| Settings (theme + alerts) | Daily summary (Kite-style) | New list | Delete-lot confirm |
 | --- | --- | --- | --- |
-| ![Settings](docs/screenshots/menu_settings.png) | ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Manage list dialog](docs/screenshots/menu_manage_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
+| ![Settings](docs/screenshots/menu_settings.png) | ![Daily summary](docs/screenshots/day_summary.png) | ![New list dialog](docs/screenshots/menu_new_list_dialog.png) | ![Delete lot dialog](docs/screenshots/menu_delete_lot_dialog.png) |
 
 ### What each tab shows
 

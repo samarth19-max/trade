@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Card
@@ -67,6 +68,7 @@ fun MarketsScreen(
     onOpenStock: (String) -> Unit,
     onOpenIndex: (String) -> Unit,
     onRefresh: () -> Unit,
+    onOpenSummary: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -86,6 +88,9 @@ fun MarketsScreen(
                         open = marketOpen,
                         label = if (marketOpen) "NSE live · closes 15:30" else "Market closed · opens 09:15, Mon–Fri",
                     )
+                }
+                IconButton(onClick = onOpenSummary) {
+                    Icon(Icons.Filled.Summarize, contentDescription = "Daily summary of favourite stocks")
                 }
                 IconButton(onClick = onRefresh) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Refresh quotes")

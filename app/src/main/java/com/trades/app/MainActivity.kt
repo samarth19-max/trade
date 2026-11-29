@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val db = AppDatabase.get(this)
         val settings = SettingsRepository(this)
-        val vm = PortfolioViewModel(db)
+        val vm = PortfolioViewModel(db, settings)
         vm.seedDemoIfEmpty()
         setContent {
             val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
@@ -121,6 +121,7 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
     var tab by remember { mutableIntStateOf(0) }
     var addSheetOpen by remember { mutableStateOf(false) }
     var chartRange by remember { mutableStateOf(com.trades.app.domain.ChartRange.ALL) }
+    var summaryOpen by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     // Re-arm the background alert worker on cold start if the user left it on.
@@ -162,9 +163,32 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
 
     // Stock detail overlays any tab, like a pushed Paytm Money stock page.
     val openStock: (String) -> Unit = { sym ->
+        summaryOpen = false
         vm.openChart(sym)
     }
-    BackHandler(enabled = selectedSymbol != null) { vm.selectedSymbol.value = null }
+    BackHandler(enabled = selectedSymbol != null || summaryOpen) {
+        if (selectedSymbol != null) vm.selectedSymbol.value = null else summaryOpen = false
+    }
+    if (summaryOpen && selectedSymbol == null) {
+        val dayStats by vm.dayStats.collectAsState()
+        val daySparklines by vm.daySparklines.collectAsState()
+        val favourites by vm.favourites.collectAsState()
+        LaunchedEffect(Unit) { vm.loadDaySummary() }
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            com.trades.app.ui.screens.DaySummaryScreen(
+                stats = favourites.sorted().mapNotNull { dayStats[it] },
+                indices = indices,
+                sparklines = daySparklines,
+                favourites = favourites,
+                marketOpen = com.trades.app.sync.MarketHours.isOpenNow(),
+                onToggleFavourite = { vm.toggleFavourite(it) },
+                onOpenStock = openStock,
+                onRefresh = { vm.loadDaySummary() },
+                onBack = { summaryOpen = false },
+            )
+        }
+        return
+    }
     if (selectedSymbol != null) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             StockDetailScreen(
@@ -220,6 +244,10 @@ private fun AppRoot(vm: PortfolioViewModel, settings: SettingsRepository) {
                         onOpenStock = openStock,
                         onOpenIndex = openStock,
                         onRefresh = { vm.refreshMarketsOnce() },
+                        onOpenSummary = {
+                            summaryOpen = true
+                            vm.loadDaySummary()
+                        },
                     )
                 }
                 1 -> PortfolioScreen(

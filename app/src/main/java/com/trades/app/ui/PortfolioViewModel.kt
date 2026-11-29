@@ -35,7 +35,10 @@ data class Mover(
     val dayChangePct: Double?,
 )
 
-class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
+class PortfolioViewModel(
+    private val db: AppDatabase,
+    private val settings: com.trades.app.data.SettingsRepository,
+) : ViewModel() {
     private val repo = PortfolioRepository(db)
 
     val filter = MutableStateFlow(PortfolioFilter())
@@ -107,6 +110,41 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
                         .map { it.close }
                 }
                 indexSeries.value = series
+            }
+        }
+    }
+
+    // ---- Daily summary (Kite-style recap of the user's favourite stocks) --
+
+    val favourites = MutableStateFlow<Set<String>>(emptySet())
+    val dayStats = MutableStateFlow<Map<String, com.trades.app.sync.DayStat>>(emptyMap())
+    val daySparklines = MutableStateFlow<Map<String, List<Double>>>(emptyMap())
+
+    /** Loads favourites + their session stats; safe to call on every page open. */
+    fun loadDaySummary() {
+        viewModelScope.launch {
+            favourites.value = settings.favouritesOnce()
+            if (favourites.value.isEmpty()) return@launch
+            val stats = com.trades.app.sync.DayStatsFetcher.fetch(favourites.value.toList())
+            dayStats.value = (dayStats.value + stats).filter { it.key in favourites.value }
+            if (stats.isNotEmpty()) {
+                val history = com.trades.app.sync.HistoryFetcher(db)
+                val series = stats.keys.associate { sym ->
+                    sym to history.fetch(sym, com.trades.app.domain.ChartRange.R1D).map { it.close }
+                }
+                daySparklines.value = daySparklines.value + series
+            }
+        }
+    }
+
+    fun toggleFavourite(symbol: String) {
+        viewModelScope.launch {
+            val updated = favourites.value.let { if (symbol in it) it - symbol else it + symbol }
+            settings.setFavourites(updated)
+            favourites.value = updated
+            if (symbol !in updated) {
+                dayStats.value = dayStats.value - symbol
+                daySparklines.value = daySparklines.value - symbol
             }
         }
     }
@@ -191,6 +229,8 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
                     com.trades.app.data.PriceEntity(sym, SampleData.basePrice(sym), 0, SampleData.basePrice(sym) * 0.995)
                 )
             }
+            // Starter favourites for the daily-summary page.
+            settings.seedFavouritesIfEmpty(setOf("RELIANCE", "TCS", "HDFCBANK", "INFY"))
         }
     }
 

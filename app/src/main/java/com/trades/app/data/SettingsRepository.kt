@@ -37,6 +37,7 @@ class SettingsRepository(private val context: Context) {
         val ALERT_THRESHOLD = doublePreferencesKey("alert_threshold_pct")
         val ALERT_LAST_FIRED = stringPreferencesKey("alert_last_fired")
         val LONG_TERM_MILESTONES = stringPreferencesKey("lt_milestones_done")
+        val FAVOURITES = stringPreferencesKey("favourite_symbols")
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { ThemeMode.from(it[Keys.THEME]) }
@@ -88,5 +89,22 @@ class SettingsRepository(private val context: Context) {
                 ?: emptySet()
             prefs[Keys.LONG_TERM_MILESTONES] = (current + symbol).joinToString(",")
         }
+    }
+
+    // ---- Favourites (daily-summary watchlist) ------------------------------
+
+    val favourites: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.FAVOURITES]?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    }
+
+    suspend fun favouritesOnce(): Set<String> = favourites.first()
+
+    suspend fun setFavourites(symbols: Set<String>) {
+        context.dataStore.edit { it[Keys.FAVOURITES] = symbols.joinToString(",") }
+    }
+
+    /** Seeds the starter favourites only when nothing was saved before. */
+    suspend fun seedFavouritesIfEmpty(symbols: Set<String>) {
+        if (favouritesOnce().isEmpty()) setFavourites(symbols)
     }
 }
