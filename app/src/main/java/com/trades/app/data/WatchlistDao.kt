@@ -23,4 +23,7 @@ interface WatchlistDao {
 
     @Delete
     suspend fun delete(entity: WatchlistEntity)
+
+    @Query("DELETE FROM watchlists WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

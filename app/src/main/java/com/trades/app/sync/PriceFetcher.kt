@@ -4,55 +4,51 @@ import com.trades.app.data.AppDatabase
 import com.trades.app.data.PriceEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
- * Pulls latest quotes for every tracked symbol and caches them in Room.
- * Quotes are fetched in a single batched call to Yahoo Finance's spark
- * endpoint (s=1, N symbols, 1 request) — this is the "no lag, batched" path:
- * one round-trip for the whole book instead of N sequential ones.
+ * Pulls the latest quote for every tracked symbol and caches it in Room.
+ *
+ * Yahoo's batched v7 spark endpoint now requires a session crumb, so quotes go
+ * through the v8 chart endpoint (one small request per symbol, range=1d). The
+ * per-symbol day-change comes from [meta.previousClose] / chartPreviousClose.
  */
 class PriceFetcher(private val db: AppDatabase) {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
 
-    /** Batched refresh: one spark request for all symbols, all quotes in one response. */
-    suspend fun refresh(symbols: List<String>) = withContext(Dispatchers.IO) {
-        val list = symbols.distinct()
-        if (list.isEmpty()) return@withContext
+    /** Refreshes quotes for [symbols]; returns the number of symbols updated. */
+    suspend fun refresh(symbols: List<String>): Int = withContext(Dispatchers.IO) {
+        val list = symbols.distinct().filter { it.isNotBlank() }
+        if (list.isEmpty()) return@withContext 0
         val dao = db.priceDao()
-        runCatching { spark(list) }
-            .getOrNull()
-            ?.forEach { (symbol, price) ->
-                dao.upsert(PriceEntity(symbol, price, System.currentTimeMillis()))
-            }
+        var updated = 0
+        for (symbol in list) {
+            val quote = quote(symbol) ?: continue
+            dao.upsert(quote)
+            updated++
+        }
+        updated
     }
 
-    /** Returns symbol -> last price from the batched spark response. */
-    private fun spark(symbols: List<String>): Map<String, Double> {
-        val url = "https://query1.finance.yahoo.com/v7/finance/spark?s=${symbols.joinToString(",")}&interval=1m&range=1d"
-        val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
-        val body = http.newCall(request).execute().use { it.body?.string() } ?: return emptyMap()
-        if (body.isBlank()) return emptyMap()
-        val out = HashMap<String, Double>()
-        runCatching {
-            val results = JSONObject(body).getJSONObject("spark").getJSONArray("result")
-            for (i in 0 until results.length()) {
-                val entry = results.getJSONObject(i)
-                val symbol = entry.getString("symbol")
-                val points = entry.getJSONArray("response").getJSONObject(0).getJSONArray("dataPoints")
-                if (points.length() > 0) {
-                    val last = points.getJSONObject(points.length() - 1)
-                    val price = last.optDouble("price", Double.NaN)
-                    if (!price.isNaN()) out[symbol] = price
-                }
+    private fun quote(rawSymbol: String): PriceEntity? {
+        val symbol = rawSymbol.trim()
+        val url = "https://query1.finance.yahoo.com/v8/finance/chart/$symbol?interval=1d&range=1d"
+        val body = Http.get(url) ?: return null
+        return runCatching {
+            val result = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+            val meta = result.getJSONObject("meta")
+            val price = meta.optDouble("regularMarketPrice", Double.NaN)
+            if (price.isNaN()) return null
+            val prev = when {
+                meta.has("chartPreviousClose") -> meta.optDouble("chartPreviousClose", Double.NaN)
+                meta.has("previousClose") -> meta.optDouble("previousClose", Double.NaN)
+                else -> Double.NaN
             }
-        }
-        return out
+            PriceEntity(
+                symbol = symbol,
+                price = price,
+                updatedAt = System.currentTimeMillis(),
+                prevClose = if (prev.isNaN()) null else prev,
+            )
+        }.getOrNull()
     }
 }

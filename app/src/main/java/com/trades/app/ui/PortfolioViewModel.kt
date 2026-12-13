@@ -3,28 +3,56 @@ package com.trades.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trades.app.data.AppDatabase
+import com.trades.app.data.LotEntity
+import com.trades.app.data.NewsEntity
 import com.trades.app.data.WatchlistEntity
+import com.trades.app.domain.ChartRange
+import com.trades.app.domain.OhlcPoint
 import com.trades.app.domain.PortfolioFilter
-import com.trades.app.domain.PortfolioFilters
 import com.trades.app.domain.PortfolioPosition
 import com.trades.app.domain.PortfolioRepository
+import com.trades.app.sync.HistoryFetcher
+import com.trades.app.sync.MarketHours
+import com.trades.app.sync.NewsFetcher
 import com.trades.app.sync.PriceFetcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** UI state of the per-stock chart. */
+data class ChartUiState(
+    val symbol: String = "",
+    val range: ChartRange = ChartRange.R1M,
+    val series: List<OhlcPoint> = emptyList(),
+    val loading: Boolean = true,
+    val error: String? = null,
+)
 
 class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     private val repo = PortfolioRepository(db)
+    private val priceFetcher = PriceFetcher(db)
+    private val historyFetcher = HistoryFetcher(db)
+    private val newsFetcher = NewsFetcher(db)
 
     val filter = MutableStateFlow(PortfolioFilter())
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    private val _lastRefresh = MutableStateFlow<Long?>(null)
+    val lastRefresh: StateFlow<Long?> = _lastRefresh.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
 
     val watchlists: StateFlow<List<WatchlistEntity>> =
         db.watchlistDao().observeAll()
@@ -34,66 +62,149 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         repo.observePositions()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /**
-     * Live refresh: one quote refresh per second while the app is visible
-     * (driven by a lifecycle-aware loop in the UI). Outside NSE market hours
-     * (MarketHours gate) a tick is a no-op so a Sunday poll doesn't burn data.
-     * When the app is closed there is no background activity at all — the
-     * loop lives only in the visible activity's lifecycle, swipe-kill ends it.
-     */
-    private val refresher = PriceFetcher(db)
-    private val newsFetcher = com.trades.app.sync.NewsFetcher(db)
+    // ── Live quotes ────────────────────────────────────────────────────────
 
-    /** One tick of the live loop: re-pull quotes for the tracked symbols. */
-    suspend fun refreshTick() {
-        if (!com.trades.app.sync.MarketHours.isOpenNow()) return
-        val symbols = db.lotDao().observeAll().first().map { it.symbol }
-        refresher.refresh(symbols)
+    private var refreshJob: Job? = null
+
+    /**
+     * One quote refresh for every tracked symbol, at most once per
+     * [minGapMillis]. Runs even outside NSE hours (Yahoo serves last close),
+     * so the book is never empty on a weekend.
+     */
+    fun refreshQuotes(force: Boolean = false, minGapMillis: Long = 15_000) {
+        if (_refreshing.value) return
+        val last = _lastRefresh.value
+        if (!force && last != null && System.currentTimeMillis() - last < minGapMillis) return
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            _refreshing.value = true
+            try {
+                val symbols = db.lotDao().symbols()
+                if (symbols.isNotEmpty()) {
+                    val updated = priceFetcher.refresh(symbols)
+                    if (updated > 0) _lastRefresh.value = System.currentTimeMillis()
+                    else _message.value = "Couldn't reach the market feed. Showing last known prices."
+                }
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    /** Keeps quotes fresh while the app is visible; called from a lifecycle effect. */
+    fun startLiveQuotes(intervalMillis: Long = 60_000) {
+        viewModelScope.launch {
+            refreshQuotes(force = true)
+            while (true) {
+                delay(intervalMillis)
+                refreshQuotes()
+            }
+        }
+    }
+
+    fun marketStatus(): String = MarketHours.statusLabel()
+
+    fun consumeMessage() {
+        _message.value = null
+    }
+
+    // ── Lists & lots ──────────────────────────────────────────────────────
+
+    /** A list is created on demand for imported lots that have no home. */
+    private suspend fun ensureList(): Long {
+        db.watchlistDao().observeAll().first().firstOrNull()?.let { return it.id }
+        return db.watchlistDao().insert(WatchlistEntity(name = "My Holdings"))
     }
 
     fun createList(name: String) {
-        viewModelScope.launch { db.watchlistDao().insert(WatchlistEntity(name = name)) }
-    }
-
-    /** Per-stock chart state: selected symbol + its loaded history. */
-    val selectedSymbol = MutableStateFlow<String?>(null)
-    val chartSeries = MutableStateFlow<List<com.trades.app.domain.OhlcPoint>>(emptyList())
-    val newsFlow = selectedSymbol.flatMapLatest { sym ->
-        db.newsDao().observeForSymbol(sym ?: "")
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val history = com.trades.app.sync.HistoryFetcher(db)
-
-    fun openChart(symbol: String) {
-        selectedSymbol.value = symbol
-        viewModelScope.launch {
-            chartSeries.value = history.fetch(symbol, com.trades.app.domain.ChartRange.ALL)
-        }
-        viewModelScope.launch { newsFetcher.refresh(symbol) }
-    }
-
-    /** Re-pull history for a different time range when the range chip changes. */
-    fun loadHistory(symbol: String, range: com.trades.app.domain.ChartRange) {
-        viewModelScope.launch {
-            chartSeries.value = history.fetch(symbol, range)
-        }
+        if (name.isBlank()) return
+        viewModelScope.launch { db.watchlistDao().insert(WatchlistEntity(name = name.trim())) }
     }
 
     fun renameList(id: Long, name: String) {
-        viewModelScope.launch { db.watchlistDao().rename(id, name) }
+        if (name.isBlank()) return
+        viewModelScope.launch { db.watchlistDao().rename(id, name.trim()) }
     }
 
-    /** Renameable list support: update() rewrites the name row. */
-    fun addLot(listId: Long, symbol: String, quantity: Double, price: Double, buyDate: Long) {
+    fun deleteList(id: Long) {
         viewModelScope.launch {
+            db.lotDao().deleteForList(id)
+            db.watchlistDao().deleteById(id)
+        }
+    }
+
+    fun addLot(listId: Long?, symbol: String, quantity: Double, price: Double, buyDate: Long) {
+        if (symbol.isBlank() || quantity <= 0 || price <= 0) return
+        viewModelScope.launch {
+            val targetList = listId ?: ensureList()
             db.lotDao().insert(
-                com.trades.app.data.LotEntity(
-                    watchlistId = listId,
-                    symbol = symbol,
+                LotEntity(
+                    watchlistId = targetList,
+                    symbol = symbol.trim().uppercase(),
                     quantity = quantity,
                     price = price,
                     buyDate = buyDate,
                 )
             )
+            _message.value = "Added ${symbol.trim().uppercase()} to your holdings"
+            refreshQuotes(force = true)
         }
+    }
+
+    fun deleteLot(lotId: Long) {
+        viewModelScope.launch { db.lotDao().deleteById(lotId) }
+    }
+
+    /** Imports parsed CSV lots into [listId] (or a new list). */
+    fun importLots(lots: List<LotEntity>, listId: Long?) {
+        if (lots.isEmpty()) return
+        viewModelScope.launch {
+            val target = listId ?: ensureList()
+            db.lotDao().insertAll(lots.map { it.copy(watchlistId = target) })
+            _message.value = "Imported ${lots.size} lots"
+            refreshQuotes(force = true)
+        }
+    }
+
+    // ── Per-stock chart ──────────────────────────────────────────────────
+
+    val selectedSymbol = MutableStateFlow<String?>(null)
+
+    private val _chart = MutableStateFlow(ChartUiState())
+    val chart: StateFlow<ChartUiState> = _chart.asStateFlow()
+
+    val newsFlow: StateFlow<List<NewsEntity>> = selectedSymbol
+        .flatMapLatest { sym -> db.newsDao().observeForSymbol(sym ?: "") }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The live position for the selected symbol (price, P&L), if held. */
+    val selectedPosition: StateFlow<PortfolioPosition?> =
+        combine(selectedSymbol, positions) { sym, list -> list.firstOrNull { it.symbol == sym } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun openChart(symbol: String, range: ChartRange = ChartRange.R1M) {
+        selectedSymbol.value = symbol
+        loadChart(symbol, range)
+        viewModelScope.launch { newsFetcher.refresh(symbol) }
+    }
+
+    fun loadChart(symbol: String, range: ChartRange) {
+        _chart.update { it.copy(symbol = symbol, range = range, loading = true, error = null) }
+        viewModelScope.launch {
+            val series = historyFetcher.fetch(symbol, range)
+            _chart.update {
+                if (it.symbol != symbol || it.range != range) it
+                else it.copy(
+                    series = series,
+                    loading = false,
+                    error = if (series.isEmpty()) "No price history available for $symbol" else null,
+                )
+            }
+        }
+    }
+
+    fun clearChartSelection() {
+        selectedSymbol.value = null
+        _chart.value = ChartUiState()
     }
 }

@@ -11,6 +11,9 @@ interface PriceDao {
     @Query("SELECT * FROM prices")
     fun observeAll(): Flow<List<PriceEntity>>
 
+    @Query("SELECT * FROM prices WHERE symbol = :symbol")
+    fun observeForSymbol(symbol: String): Flow<PriceEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: PriceEntity)
 }

@@ -1,7 +1,7 @@
 package com.trades.app.domain
 
 /** Filter/sort dimensions offered on the holdings screen. */
-enum class SortBy { NAME, DATE, QTY, COST, PNL, AGE }
+enum class SortBy { NAME, VALUE, QTY, COST, PNL, AGE }
 enum class GainFilter { ALL, LONG_TERM_ONLY, SHORT_TERM_ONLY, GAINERS, LOSERS }
 
 data class PortfolioFilter(
@@ -27,7 +27,7 @@ object PortfolioFilters {
             }
         return when (filter.sortBy) {
             SortBy.NAME -> filtered.sortedBy { it.symbol }
-            SortBy.DATE -> filtered.sortedBy { it.ageDays }
+            SortBy.VALUE -> filtered.sortedByDescending { it.marketValue ?: it.costBasis }
             SortBy.QTY -> filtered.sortedByDescending { it.quantity }
             SortBy.COST -> filtered.sortedByDescending { it.costBasis }
             SortBy.PNL -> filtered.sortedByDescending { it.unrealizedPnl ?: 0.0 }

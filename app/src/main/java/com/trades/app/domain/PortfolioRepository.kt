@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 
 class PortfolioRepository(private val db: AppDatabase) {
 
-    /** All positions across all lists, joined with cached live prices. */
+    /** All positions across all lists, joined with cached live quotes. */
     fun observePositions(): Flow<List<PortfolioPosition>> =
         combine(
             db.watchlistDao().observeAll(),
@@ -34,25 +34,29 @@ class PortfolioRepository(private val db: AppDatabase) {
             return lots
                 .groupBy { it.symbol }
                 .mapNotNull { (symbol, symbolLots) ->
-                    // Grouping lots of the same symbol is the aggregation.
-                    // (Same-symbol lots may sit in different lists; take the primary list as the one with the most lots.)
+                    // Same-symbol lots may sit in different lists; the position
+                    // belongs to the list holding the most of them.
                     val primaryListId = symbolLots.groupingBy { it.watchlistId }
                         .eachCount().maxByOrNull { it.value }!!.key
                     val totalQty = symbolLots.sumOf { it.quantity }
                     if (totalQty <= 0.0) return@mapNotNull null
                     val avg = symbolLots.sumOf { it.price * it.quantity } / totalQty
                     val ageDays = symbolLots.maxOf { LotView.ageDaysFrom(it.buyDate, now) }
+                    val price = pricesBySymbol[symbol]
                     PortfolioPosition(
                         symbol = symbol,
                         listId = primaryListId,
                         listName = nameById[primaryListId] ?: "",
                         quantity = totalQty,
                         avgCostPerShare = avg,
-                        livePrice = pricesBySymbol[symbol]?.let { it.price },
+                        livePrice = price?.price,
+                        prevClose = price?.prevClose,
+                        priceUpdatedAt = price?.updatedAt,
                         ageDays = ageDays,
                         lots = symbolLots.map { LotView(it.id, it.symbol, it.quantity, it.price, it.buyDate) },
                     )
                 }
+                .sortedBy { it.symbol }
         }
     }
 }
