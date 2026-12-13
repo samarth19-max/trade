@@ -3,12 +3,15 @@ package com.trades.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -71,6 +74,9 @@ fun RootHost(vm: PortfolioViewModel) {
                 news = news,
                 onRangeSelected = { vm.loadChart(selected!!, it) },
                 onBack = { vm.clearChartSelection() },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
             )
         } else {
             Scaffold(
@@ -86,7 +92,7 @@ fun RootHost(vm: PortfolioViewModel) {
                                         when (entry) {
                                             RootTab.HOLDINGS -> Icons.Rounded.AccountBalanceWallet
                                             RootTab.DASHBOARD -> Icons.Rounded.Insights
-                                            RootTab.LISTS -> Icons.Rounded.ListAlt
+                                            RootTab.LISTS -> Icons.AutoMirrored.Rounded.ListAlt
                                         },
                                         contentDescription = entry.label,
                                     )
@@ -128,7 +134,10 @@ fun RootHost(vm: PortfolioViewModel) {
         SnackMessages(
             message = message,
             onConsumed = { vm.consumeMessage() },
-            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(16.dp),
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(16.dp),
         )
     }
 
