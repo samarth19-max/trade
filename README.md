@@ -49,9 +49,9 @@ loopback, private, link-local or reserved addresses.
 
 ## Install
 
-Download the signed release APK:
+Download the signed release APK from the [latest release](https://github.com/samarth19-max/trade/releases/latest):
 
-**[app-release.apk](https://github.com/samarth19-max/trade/raw/refs/heads/release-apk/app-release.apk)** (branch `release-apk`)
+**https://github.com/samarth19-max/trade/releases/download/v0.2/app-release.apk**
 
 Android 12+ (API 31). Enable "install unknown apps" for your browser or file
 manager when prompted.
