@@ -1,62 +1,74 @@
 package com.trades.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+private val LightScheme = lightColorScheme(
+    primary = Navy,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD6E6FF),
+    onPrimaryContainer = NavyDeep,
+    secondary = Cyan,
+    onSecondary = NavyDeep,
+    secondaryContainer = Color(0xFFD9F4FF),
+    onSecondaryContainer = Navy,
+    tertiary = Color(0xFF0F766E),
+    background = Paper,
+    onBackground = Ink,
+    surface = PaperCard,
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFEFF3F9),
+    onSurfaceVariant = InkMuted,
+    surfaceContainer = Color(0xFFF0F4FA),
+    surfaceContainerHigh = PaperCard,
+    outline = Color(0xFFD3DCE8),
+    outlineVariant = PaperLine,
+    error = LossRed,
+    onError = Color.White,
+)
 
 private val DarkScheme = darkColorScheme(
-    primary = Teal,
-    onPrimary = Color(0xFF00201C),
-    primaryContainer = TealDeep,
-    onPrimaryContainer = Color(0xFFCCFBF1),
+    primary = Cyan,
+    onPrimary = NavyDeep,
+    primaryContainer = Color(0xFF0A3A66),
+    onPrimaryContainer = Color(0xFFCFEFFF),
     secondary = Gold,
     onSecondary = Color(0xFF2A1D00),
     secondaryContainer = GoldSoft,
     onSecondaryContainer = Gold,
-    tertiary = Color(0xFF818CF8),
-    background = Ink,
-    onBackground = TextPrimary,
-    surface = InkCard,
-    onSurface = TextPrimary,
-    surfaceVariant = InkElevated,
-    onSurfaceVariant = TextSecondary,
-    surfaceContainer = InkElevated,
-    surfaceContainerHigh = InkCard,
-    outline = InkBorder,
-    outlineVariant = InkBorder,
+    background = Night,
+    onBackground = NightInk,
+    surface = NightCard,
+    onSurface = NightInk,
+    surfaceVariant = NightLine,
+    onSurfaceVariant = NightMuted,
+    surfaceContainer = Color(0xFF16213A),
+    surfaceContainerHigh = NightCard,
+    outline = Color(0xFF3A4A6B),
+    outlineVariant = NightLine,
     error = LossRed,
     onError = Color(0xFF2A0A0A),
 )
 
-private val LightScheme = lightColorScheme(
-    primary = TealInk,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFCCFBF1),
-    onPrimaryContainer = Color(0xFF00201C),
-    secondary = Color(0xFFB07D0A),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFF3D6),
-    onSecondaryContainer = Color(0xFF2A1D00),
-    background = Paper,
-    onBackground = PaperText,
-    surface = PaperCard,
-    onSurface = PaperText,
-    surfaceVariant = Color(0xFFF0F3F8),
-    onSurfaceVariant = PaperSecondary,
-    surfaceContainer = Color(0xFFF0F3F8),
-    surfaceContainerHigh = PaperCard,
-    outline = PaperBorder,
-    outlineVariant = PaperBorder,
-    error = Color(0xFFB91C1C),
-    onError = Color.White,
+/** Paytm Money-style corner language: airy 16dp cards, pill chips. */
+private val TradesShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /**
- * App theme. Dark is the designed-for mode (traders live in dark terminals),
- * but the light scheme is fully supported for users who prefer it.
+ * App theme. Follows the system setting; the light scheme is the Paytm
+ * Money-style design, the dark scheme keeps the same language on ink.
  */
 @Composable
 fun TradesTheme(
@@ -66,6 +78,7 @@ fun TradesTheme(
     MaterialTheme(
         colorScheme = if (dark) DarkScheme else LightScheme,
         typography = TradesTypography,
+        shapes = TradesShapes,
         content = content,
     )
 }

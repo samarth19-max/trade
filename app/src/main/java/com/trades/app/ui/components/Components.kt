@@ -47,7 +47,7 @@ import com.trades.app.ui.theme.LossRed
 import com.trades.app.ui.theme.ProfitGreen
 import com.trades.app.ui.theme.Teal
 
-/** Rounded card with a hairline border and an optional accent glow. */
+/** Rounded card with the Paytm Money-style airy surface. [accent] is kept for call-site compatibility. */
 @Composable
 fun GlowCard(
     modifier: Modifier = Modifier,
@@ -56,12 +56,7 @@ fun GlowCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val border = if (accent != null) {
-        BorderStroke(1.dp, accent.copy(alpha = 0.35f))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
-    }
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -69,21 +64,9 @@ fun GlowCard(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = border,
+        shadowElevation = 1.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    accent?.let {
-                        Brush.radialGradient(
-                            colors = listOf(it.copy(alpha = 0.10f), Color.Transparent),
-                            center = Offset.Zero,
-                            radius = 900f,
-                        )
-                    } ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
-                )
-                .padding(contentPadding),
-        ) {
+        Box(modifier = Modifier.padding(contentPadding)) {
             content()
         }
     }

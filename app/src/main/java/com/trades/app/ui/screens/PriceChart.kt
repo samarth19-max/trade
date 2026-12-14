@@ -56,6 +56,10 @@ fun PriceChart(
     if (series.isEmpty()) return
     var inspectIndex by remember(series) { mutableStateOf<Int?>(null) }
 
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+
     val inspected = inspectIndex?.let { series.getOrNull(it) } ?: series.last()
     val reference = series.first().close
     val inspectedColor = if (inspected.close >= reference) ProfitGreen else LossRed
@@ -104,6 +108,9 @@ fun PriceChart(
                     range = range,
                     inspectIndex = inspectIndex,
                     overlayLabel = overlayLabel,
+                    gridColor = gridColor,
+                    labelColor = labelColor,
+                    crosshairColor = crosshairColor,
                 )
             }
         }
@@ -136,6 +143,9 @@ private fun DrawScope.drawPriceChart(
     range: ChartRange,
     inspectIndex: Int?,
     overlayLabel: String,
+    gridColor: Color,
+    labelColor: Color,
+    crosshairColor: Color,
 ) {
     val leftPad = 0f
     val rightPad = 56f
@@ -163,8 +173,6 @@ private fun DrawScope.drawPriceChart(
     fun y(p: Double): Float = topPad + (1 - ((p - lo) / spanP)).toFloat() * plotH
 
     // Grid + price axis labels.
-    val gridColor = Color.White.copy(alpha = 0.06f)
-    val labelColor = Color.White.copy(alpha = 0.45f)
     val steps = 4
     for (i in 0..steps) {
         val price = lo + spanP * i / steps
@@ -270,8 +278,8 @@ private fun DrawScope.drawPriceChart(
         val p = series[inspectIndex]
         val cx = x(p.time)
         val cy = y(p.close)
-        drawLine(Color.White.copy(alpha = 0.35f), Offset(cx, topPad), Offset(cx, topPad + plotH), strokeWidth = 1f)
-        drawLine(Color.White.copy(alpha = 0.35f), Offset(leftPad, cy), Offset(leftPad + plotW, cy), strokeWidth = 1f)
+        drawLine(crosshairColor, Offset(cx, topPad), Offset(cx, topPad + plotH), strokeWidth = 1f)
+        drawLine(crosshairColor, Offset(leftPad, cy), Offset(leftPad + plotW, cy), strokeWidth = 1f)
         drawCircle(Color.White, radius = 4f, center = Offset(cx, cy))
         drawCircle(lastColor, radius = 2.5f, center = Offset(cx, cy))
     }
