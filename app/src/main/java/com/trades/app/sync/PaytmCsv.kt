@@ -16,13 +16,17 @@ object PaytmCsv {
         val header = lines.first().split(',').map { it.trim().lowercase() }
         val symIdx = header.indexOfFirst { it in setOf("symbol", "stock", "scrip", "company", "name") }
         val qtyIdx = header.indexOfFirst { it in setOf("qty", "quantity", "shares") }
-        val priceIdx = header.indexOfFirst { it in setOf("avg", "average", "cost", "price", "buy price") }
-        val dateIdx = header.indexOfFirst { it in setOf("date", "bought", "buy date", "purchase") }
+        val priceIdx = header.indexOfFirst {
+            it.contains("avg") || it.contains("average") || it.contains("cost") || it.contains("price")
+        }
+        val dateIdx = header.indexOfFirst { it.contains("date") || it in setOf("bought", "purchase") }
         if (symIdx < 0 || qtyIdx < 0) return emptyList()
         return lines.drop(1).mapNotNull { line ->
             val cols = line.split(',')
-            val sym = cols.getOrNull(symIdx)?.trim() ?: return@mapNotNull null
+            val sym = cols.getOrNull(symIdx)?.trim().orEmpty()
+            if (sym.isEmpty()) return@mapNotNull null
             val qty = cols.getOrNull(qtyIdx)?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
+            if (qty <= 0) return@mapNotNull null
             val price = if (priceIdx >= 0) cols.getOrNull(priceIdx)?.trim()?.toDoubleOrNull() ?: 0.0 else 0.0
             val date = if (dateIdx >= 0) parseDate(cols.getOrNull(dateIdx)?.trim()) else 0L
             LotEntity(watchlistId = watchlistId, symbol = sym, quantity = qty, price = price, buyDate = date)

@@ -80,8 +80,19 @@ val TradesTypography = Typography(
     ),
 )
 
-/** Monospaced, tabular style for prices, P&L and quantities. */
+/**
+ * Numeric style for prices, P&L and quantities: the sans family with tabular
+ * figures, so digits keep a fixed width and columns line up as values change.
+ */
 val NumeralStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = (-0.2).sp,
+    fontFeatureSettings = "tnum",
+)
+
+/** Compact monospace for dense readouts (OHLC strip, lot lines). */
+val DenseNumeric = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontWeight = FontWeight.Medium,
     letterSpacing = (-0.4).sp,

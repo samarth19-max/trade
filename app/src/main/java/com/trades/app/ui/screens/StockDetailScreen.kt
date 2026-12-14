@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +66,7 @@ fun StockDetailScreen(
     position: PortfolioPosition?,
     news: List<NewsEntity>,
     onRangeSelected: (ChartRange) -> Unit,
+    onDeleteLot: (Long) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -211,6 +213,14 @@ fun StockDetailScreen(
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(Teal.copy(alpha = 0.12f))
                                         .padding(horizontal = 5.dp, vertical = 2.dp),
+                                )
+                            }
+                            IconButton(onClick = { onDeleteLot(lot.id) }) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete lot",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }

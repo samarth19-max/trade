@@ -1,6 +1,8 @@
 package com.trades.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,10 +28,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trades.app.domain.PortfolioFilters
 import com.trades.app.domain.PortfolioMath
+import com.trades.app.sync.PaytmCsv
 import com.trades.app.ui.components.SnackMessages
 import com.trades.app.ui.screens.AddHoldingDialog
 import com.trades.app.ui.screens.DashboardScreen
@@ -44,7 +48,26 @@ enum class RootTab(val label: String) { HOLDINGS("Holdings"), DASHBOARD("Overvie
  * detail as a full-screen destination on top of the holdings tab.
  */
 @Composable
-fun RootHost(vm: PortfolioViewModel) {
+fun RootHost(
+    vm: PortfolioViewModel,
+    themeMode: String = "system",
+    onThemeChange: (String) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val csv = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            if (csv.isBlank()) {
+                vm.showMessage("Could not read that file")
+            } else {
+                val lots = PaytmCsv.parse(csv, watchlistId = 0)
+                if (lots.isEmpty()) vm.showMessage("No usable rows found in the CSV")
+                else vm.importLots(lots, null)
+            }
+        }
+    }
     val positions by vm.positions.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val summary = remember(positions) { PortfolioMath.summarize(positions) }
@@ -74,6 +97,7 @@ fun RootHost(vm: PortfolioViewModel) {
                 position = selectedPosition,
                 news = news,
                 onRangeSelected = { vm.loadChart(selected!!, it) },
+                onDeleteLot = { vm.deleteLot(it) },
                 onBack = { vm.clearChartSelection() },
                 modifier = Modifier
                     .fillMaxSize()
@@ -116,6 +140,16 @@ fun RootHost(vm: PortfolioViewModel) {
                             filter = filter,
                             refreshing = refreshing,
                             marketOpen = marketOpen,
+                            themeMode = themeMode,
+                            onCycleTheme = {
+                                onThemeChange(
+                                    when (themeMode) {
+                                        "system" -> "light"
+                                        "light" -> "dark"
+                                        else -> "system"
+                                    }
+                                )
+                            },
                             onFilterChange = { vm.filter.value = it },
                             onOpenStock = { vm.openChart(it) },
                             onRefresh = { vm.refreshQuotes(force = true) },
@@ -127,6 +161,7 @@ fun RootHost(vm: PortfolioViewModel) {
                             positions = positions,
                             onCreate = { vm.createList(it) },
                             onRename = { id, name -> vm.renameList(id, name) },
+                            onImportCsv = { importLauncher.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) },
                             onDelete = { vm.deleteList(it) },
                         )
                     }
@@ -147,8 +182,8 @@ fun RootHost(vm: PortfolioViewModel) {
         AddHoldingDialog(
             lists = lists,
             onDismiss = { showAdd = false },
-            onConfirm = { listId, symbol, qty, price ->
-                vm.addLot(listId, symbol, qty, price, System.currentTimeMillis())
+            onConfirm = { listId, symbol, qty, price, buyDate ->
+                vm.addLot(listId, symbol, qty, price, buyDate)
                 showAdd = false
             },
         )

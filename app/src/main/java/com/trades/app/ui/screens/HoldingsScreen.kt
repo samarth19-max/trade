@@ -23,7 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
@@ -45,8 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trades.app.domain.GainFilter
@@ -63,6 +64,7 @@ import com.trades.app.ui.theme.Cyan
 import com.trades.app.ui.theme.LossRed
 import com.trades.app.ui.theme.Navy
 import com.trades.app.ui.theme.NavyDeep
+import com.trades.app.ui.theme.NumeralStyle
 import com.trades.app.ui.theme.ProfitGreen
 import kotlin.math.absoluteValue
 
@@ -98,6 +100,8 @@ fun HoldingsScreen(
     onOpenStock: (String) -> Unit,
     onRefresh: () -> Unit,
     onAddHolding: () -> Unit,
+    themeMode: String = "system",
+    onCycleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -119,17 +123,31 @@ fun HoldingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    onClick = onAddHolding,
-                ) {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = "Add holding",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(10.dp).size(22.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, onClick = onCycleTheme) {
+                        Icon(
+                            imageVector = when (themeMode) {
+                                "light" -> Icons.Rounded.LightMode
+                                "dark" -> Icons.Rounded.DarkMode
+                                else -> Icons.Rounded.BrightnessAuto
+                            },
+                            contentDescription = "Theme: $themeMode",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(10.dp).size(22.dp),
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        onClick = onAddHolding,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "Add holding",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(10.dp).size(22.dp),
+                        )
+                    }
                 }
             }
         }
@@ -169,7 +187,13 @@ fun HoldingsScreen(
             }
         }
         items(positions, key = { it.symbol }) { pos ->
-            PositionRow(pos, onClick = { onOpenStock(pos.symbol) }, modifier = Modifier.padding(horizontal = 16.dp))
+            PositionRow(
+                pos,
+                onClick = { onOpenStock(pos.symbol) },
+                modifier = Modifier
+                    .animateItem()
+                    .padding(horizontal = 16.dp),
+            )
         }
     }
 }
@@ -228,7 +252,7 @@ private fun HeroCard(
         Spacer(Modifier.height(6.dp))
         Text(
             Fmt.money(summary.currentValue),
-            style = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.displaySmall.merge(NumeralStyle),
             color = Color.White,
             maxLines = 1,
         )
@@ -283,10 +307,7 @@ private fun HeroStat(label: String, value: String, valueColor: Color = Color.Whi
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = MaterialTheme.typography.bodyMedium.merge(NumeralStyle),
             color = valueColor,
         )
     }
@@ -441,11 +462,11 @@ private fun PositionRow(pos: PortfolioPosition, onClick: () -> Unit, modifier: M
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     Fmt.money(pos.marketValue ?: pos.costBasis),
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.titleSmall.merge(NumeralStyle),
                 )
                 Text(
                     Fmt.signedPercent(pos.unrealizedPnlPercent),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.merge(NumeralStyle),
                     color = pnlColor(pos.unrealizedPnl),
                 )
             }

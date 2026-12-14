@@ -8,23 +8,23 @@ import androidx.compose.ui.graphics.Color
  */
 
 // Brand
-val Navy = Color(0xFF00326D) // primary brand navy (summary card, headers)
-val NavyDeep = Color(0xFF00244F) // gradient end of the portfolio summary card
+val Navy = Color(0xFF0B2E5B) // primary brand navy (summary card, headers)
+val NavyDeep = Color(0xFF071D3D) // gradient end of the portfolio summary card
 val Cyan = Color(0xFF00B9F1) // Paytm-style accent (CTAs, highlights)
 val CyanDark = Color(0xFF0090BF)
 
 // Semantic P&L
-val ProfitGreen = Color(0xFF1DA55B)
-val LossRed = Color(0xFFE5484D)
-val ProfitGreenSoft = Color(0xFFDFF5E7)
-val LossRedSoft = Color(0xFFFDE8E8)
+val ProfitGreen = Color(0xFF16A34A)
+val LossRed = Color(0xFFDC2626)
+val ProfitGreenSoft = Color(0xFFDCFCE7)
+val LossRedSoft = Color(0xFFFEE2E2)
 
 // Paper (light scheme surfaces)
-val Paper = Color(0xFFF5F7FA)
+val Paper = Color(0xFFF3F6FB)
 val PaperCard = Color(0xFFFFFFFF)
-val PaperLine = Color(0xFFE3E9F2)
-val Ink = Color(0xFF0F172A)
-val InkMuted = Color(0xFF5B6B7E)
+val PaperLine = Color(0xFFE4EAF3)
+val Ink = Color(0xFF101828)
+val InkMuted = Color(0xFF667085)
 
 // Night (dark scheme surfaces)
 val Night = Color(0xFF0B1220)
@@ -49,16 +49,16 @@ val TextPrimary = NightInk
 val TextSecondary = NightMuted
 val TealInk = Navy
 
-/** Categorical palette for allocation charts and legends. */
+/** Categorical palette for allocation charts and legends (harmonised hues). */
 val ChartPalette = listOf(
-    Color(0xFF00326D), // navy
+    Color(0xFF0B2E5B), // navy
     Color(0xFF00B9F1), // cyan
-    Color(0xFF1DA55B), // green
-    Color(0xFFE8A317), // amber
-    Color(0xFF6D28D9), // violet
-    Color(0xFFE5484D), // red
-    Color(0xFF0F766E), // pine
-    Color(0xFFBE185D), // magenta
+    Color(0xFF16A34A), // emerald
+    Color(0xFFF59E0B), // amber
+    Color(0xFF7C3AED), // violet
+    Color(0xFFEC4899), // rose
+    Color(0xFF0D9488), // teal
+    Color(0xFF6366F1), // indigo
 )
 
 /** Deterministic avatar hues for stock monograms (rotation over symbol hash). */

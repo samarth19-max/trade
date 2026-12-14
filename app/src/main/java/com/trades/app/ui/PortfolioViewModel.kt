@@ -119,6 +119,10 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         _message.value = null
     }
 
+    fun showMessage(text: String) {
+        _message.value = text
+    }
+
     // ── Lists & lots ──────────────────────────────────────────────────────
 
     /** A list is created on demand for imported lots that have no home. */

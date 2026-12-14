@@ -4,9 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.trades.app.data.AppDatabase
 import com.trades.app.ui.PortfolioViewModel
 import com.trades.app.ui.RootHost
@@ -19,9 +25,23 @@ class MainActivity : ComponentActivity() {
         val db = AppDatabase.get(this)
         val vm = PortfolioViewModel(db)
         setContent {
-            TradesTheme {
+            val prefs = LocalContext.current.getSharedPreferences("settings", MODE_PRIVATE)
+            var themeMode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+            val dark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
+            TradesTheme(dark = dark) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    RootHost(vm)
+                    RootHost(
+                        vm = vm,
+                        themeMode = themeMode,
+                        onThemeChange = { mode ->
+                            themeMode = mode
+                            prefs.edit().putString("theme", mode).apply()
+                        },
+                    )
                 }
             }
         }
