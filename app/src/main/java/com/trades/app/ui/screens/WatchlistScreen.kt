@@ -70,7 +70,7 @@ fun WatchlistScreen(
                 TextButton(onClick = onImportCsv) {
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
-                    Text("Import")
+                    Text("Import CSV")
                 }
                 TextButton(onClick = { creating = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -79,6 +79,12 @@ fun WatchlistScreen(
                 }
             }
         }
+        Text(
+            "Lists group your holdings. Import a broker CSV with columns for symbol, quantity, price and date.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         if (lists.isEmpty()) {
             EmptyState(
                 title = "No lists yet",

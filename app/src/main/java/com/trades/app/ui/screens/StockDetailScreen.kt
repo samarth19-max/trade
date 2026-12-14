@@ -106,7 +106,7 @@ fun StockDetailScreen(
                                 series = state.series,
                                 type = chartType,
                                 overlay = overlay,
-                                overlayLabel = if (indicator == IndicatorFilter.NONE) "" else "${indicator.label} · dashed = projection",
+                                overlayLabel = if (indicator == IndicatorFilter.NONE) "" else indicator.label,
                                 forecast = forecast,
                                 range = state.range,
                             )
@@ -145,7 +145,7 @@ fun StockDetailScreen(
                         SegmentedControl(
                             options = listOf(ViewEngine.NATIVE, ViewEngine.WEB),
                             selected = engine,
-                            label = { if (it == ViewEngine.NATIVE) "Native" else "TradingView" },
+                            label = { if (it == ViewEngine.NATIVE) "Standard" else "TradingView" },
                             onSelect = { engine = it },
                         )
                     }
@@ -157,8 +157,16 @@ fun StockDetailScreen(
                             SelectChip(ind.label, indicator == ind) { indicator = ind }
                         }
                         item {
-                            SelectChip("Forecast", showForecast) { showForecast = !showForecast }
+                            SelectChip("Projection", showForecast) { showForecast = !showForecast }
                         }
+                    }
+                    if (showForecast) {
+                        Text(
+                            "Dashed line: a simple trend projection from recent prices, not investment advice.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                 }
             }
@@ -167,7 +175,7 @@ fun StockDetailScreen(
             item {
                 GlowCard(modifier = Modifier.padding(16.dp), accent = Teal) {
                     Column {
-                        Text("YOUR POSITION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Your position", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             StatTile("Qty", Fmt.qty(pos.quantity))
@@ -185,7 +193,7 @@ fun StockDetailScreen(
             }
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text("LOTS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Purchase lots", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     pos.lots.sortedBy { it.buyDate }.forEach { lot ->
                         Row(
@@ -195,7 +203,7 @@ fun StockDetailScreen(
                         ) {
                             Column {
                                 Text(
-                                    "${Fmt.qty(lot.quantity)} sh @ ${Fmt.price(lot.price)}",
+                                    "${Fmt.qty(lot.quantity)} shares @ ₹${Fmt.price(lot.price)}",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                                 )
                                 Text(
@@ -206,7 +214,7 @@ fun StockDetailScreen(
                             }
                             if (lot.isLongTerm) {
                                 Text(
-                                    "LT",
+                                    "Long-term",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Teal,
                                     modifier = Modifier
@@ -231,7 +239,7 @@ fun StockDetailScreen(
         if (news.isNotEmpty()) {
             item {
                 Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) {
-                    Text("NEWS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Latest news", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                 }
             }

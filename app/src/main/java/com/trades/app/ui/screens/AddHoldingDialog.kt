@@ -69,7 +69,8 @@ fun AddHoldingDialog(
                 OutlinedTextField(
                     value = symbol,
                     onValueChange = { symbol = it.uppercase().filter { c -> c.isLetterOrDigit() || c in ".-&^" } },
-                    label = { Text("Symbol (e.g. RELIANCE.NS)") },
+                    label = { Text("Stock symbol") },
+                    supportingText = { Text("NSE ticker, e.g. RELIANCE") },
                     singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -105,7 +106,7 @@ fun AddHoldingDialog(
                 )
                 ExposedDropdownMenuBox(expanded = dropdown, onExpandedChange = { dropdown = it }) {
                     OutlinedTextField(
-                        value = lists.firstOrNull { it.id == listId }?.name ?: "New list",
+                        value = lists.firstOrNull { it.id == listId }?.name ?: "New list (created automatically)",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("List") },
@@ -122,7 +123,7 @@ fun AddHoldingDialog(
                     }
                 }
                 Text(
-                    "Tip: Indian tickers work without a suffix too, e.g. RELIANCE.",
+                    "Your ticker is looked up on the NSE automatically; a .NS suffix is optional.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

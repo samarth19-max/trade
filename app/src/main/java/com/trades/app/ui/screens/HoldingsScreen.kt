@@ -26,10 +26,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +107,7 @@ fun HoldingsScreen(
     onCycleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var showHelp by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 96.dp),
@@ -124,6 +128,14 @@ fun HoldingsScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, onClick = { showHelp = true }) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = "How this app works",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(10.dp).size(22.dp),
+                        )
+                    }
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, onClick = onCycleTheme) {
                         Icon(
                             imageVector = when (themeMode) {
@@ -169,7 +181,7 @@ fun HoldingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${positions.size} position${if (positions.size == 1) "" else "s"}",
+                    "${positions.size} position${if (positions.size == 1) "" else "s"} · tap one to open its chart",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -193,6 +205,52 @@ fun HoldingsScreen(
                 modifier = Modifier
                     .animateItem()
                     .padding(horizontal = 16.dp),
+            )
+        }
+    }
+
+    if (showHelp) HelpDialog(onDismiss = { showHelp = false })
+}
+
+/** Plain-language explanation of what each part of the app does. */
+@Composable
+private fun HelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("How this app works") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HelpItem("Your holdings", "Each row is a stock you own, grouped from all your buy lots. The value shown is quantity × current price.")
+                HelpItem("Average cost", "The quantity-weighted price you paid, across every lot of that stock.")
+                HelpItem("P&L", "Profit or loss if you sold now: current value minus what you paid.")
+                HelpItem("Long-term", "A stock held for 365 days or more is tagged Long-term (relevant for capital-gains tax).")
+                HelpItem("Prices", "Live quotes come from Yahoo Finance while the NSE market is open (Mon–Fri, 9:15–15:30 IST). Outside those hours the last close is shown and nothing moves.")
+                HelpItem("Your lists", "Group holdings into lists (e.g. Long Term, Swing). You can rename or delete them in the Lists tab.")
+                HelpItem("Import", "In the Lists tab, Import CSV reads a broker export with columns for symbol, quantity, price and date.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Got it") }
+        },
+    )
+}
+
+@Composable
+private fun HelpItem(title: String, body: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+        )
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -243,7 +301,7 @@ private fun HeroCard(
                     Icon(Icons.Rounded.Refresh, "Refresh prices", tint = Color.White, modifier = Modifier.size(13.dp))
                 }
                 Text(
-                    if (marketOpen) "Live" else "Closing price",
+                    if (marketOpen) "Live" else "Last close",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                 )
@@ -442,7 +500,7 @@ private fun PositionRow(pos: PortfolioPosition, onClick: () -> Unit, modifier: M
                     )
                     if (pos.isLongTerm) {
                         Text(
-                            "LT",
+                            "Long-term",
                             style = MaterialTheme.typography.labelSmall,
                             color = ProfitGreen,
                             modifier = Modifier
@@ -453,7 +511,7 @@ private fun PositionRow(pos: PortfolioPosition, onClick: () -> Unit, modifier: M
                     }
                 }
                 Text(
-                    "${Fmt.qty(pos.quantity)} sh · avg ${Fmt.price(pos.avgCostPerShare)}",
+                    "${Fmt.qty(pos.quantity)} shares · avg ₹${Fmt.price(pos.avgCostPerShare)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
