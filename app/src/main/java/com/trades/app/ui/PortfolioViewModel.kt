@@ -173,6 +173,7 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     private val _chart = MutableStateFlow(ChartUiState())
     val chart: StateFlow<ChartUiState> = _chart.asStateFlow()
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val newsFlow: StateFlow<List<NewsEntity>> = selectedSymbol
         .flatMapLatest { sym -> db.newsDao().observeForSymbol(sym ?: "") }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

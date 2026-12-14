@@ -36,7 +36,7 @@ class HistoryFetcher(private val db: AppDatabase) {
         }
 
     private fun download(symbol: String, range: ChartRange): List<OhlcPoint> {
-        val url = "https://query1.finance.yahoo.com/v8/finance/chart/$symbol" +
+        val url = "https://query1.finance.yahoo.com/v8/finance/chart/${SymbolResolver.resolve(symbol)}" +
             "?interval=${range.interval}&range=${range.period1}"
         val body = Http.get(url) ?: return emptyList()
         return runCatching { parse(body) }.getOrDefault(emptyList())

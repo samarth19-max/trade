@@ -41,7 +41,7 @@ object MarketHours {
 
 /** Shared number/date formatting (Indian currency conventions). */
 object Fmt {
-    private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+    private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply {
         maximumFractionDigits = 2
     }
 

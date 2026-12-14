@@ -83,8 +83,8 @@ abstract class AppDatabase : RoomDatabase() {
                 lot(1, "HDFCBANK", 20.0, 1520.25, 380)
                 lot(1, "INFY", 15.0, 1580.00, 200)
                 lot(2, "TCS", 8.0, 3720.75, 40)
-                lot(2, "TATAMOTORS", 30.0, 810.10, 15)
-                lot(2, "ZOMATO", 100.0, 142.30, 5)
+                lot(2, "TMPV", 30.0, 810.10, 15)
+                lot(2, "ETERNAL", 100.0, 142.30, 5)
             }
         }
     }

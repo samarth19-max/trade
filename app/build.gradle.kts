@@ -23,11 +23,29 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Release signing is configured locally (keystore lives outside the repo).
+            // Without those properties the release build stays unsigned but still assembles.
+            val keystoreFile = providers.gradleProperty("RELEASE_KEYSTORE").orNull
+            val keystorePassword = providers.gradleProperty("RELEASE_KEYSTORE_PASSWORD").orNull
+            val keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+            val keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+            if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
+                signingConfig = signingConfigs.create("release") {
+                    storeFile = file(keystoreFile)
+                    storePassword = keystorePassword
+                    this.keyAlias = keyAlias
+                    this.keyPassword = keyPassword
+                }
+            }
         }
     }
 }

@@ -10,8 +10,9 @@ import org.json.JSONObject
  * Pulls the latest quote for every tracked symbol and caches it in Room.
  *
  * Yahoo's batched v7 spark endpoint now requires a session crumb, so quotes go
- * through the v8 chart endpoint (one small request per symbol, range=1d). The
- * per-symbol day-change comes from [meta.previousClose] / chartPreviousClose.
+ * through the v8 chart endpoint (one small request per symbol, range=1d) using
+ * the symbol [SymbolResolver] resolves. Day-change comes from the previous
+ * close in the response meta.
  */
 class PriceFetcher(private val db: AppDatabase) {
 
@@ -31,24 +32,28 @@ class PriceFetcher(private val db: AppDatabase) {
 
     private fun quote(rawSymbol: String): PriceEntity? {
         val symbol = rawSymbol.trim()
+        val meta = metaFor(SymbolResolver.resolve(symbol)) ?: return null
+        val price = meta.optDouble("regularMarketPrice", Double.NaN)
+        if (price.isNaN()) return null
+        val prev = when {
+            meta.has("chartPreviousClose") -> meta.optDouble("chartPreviousClose", Double.NaN)
+            meta.has("previousClose") -> meta.optDouble("previousClose", Double.NaN)
+            else -> Double.NaN
+        }
+        // Stored under the user's symbol so the UI keeps showing what they typed.
+        return PriceEntity(
+            symbol = symbol,
+            price = price,
+            updatedAt = System.currentTimeMillis(),
+            prevClose = if (prev.isNaN()) null else prev,
+        )
+    }
+
+    private fun metaFor(symbol: String): JSONObject? {
         val url = "https://query1.finance.yahoo.com/v8/finance/chart/$symbol?interval=1d&range=1d"
         val body = Http.get(url) ?: return null
         return runCatching {
-            val result = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
-            val meta = result.getJSONObject("meta")
-            val price = meta.optDouble("regularMarketPrice", Double.NaN)
-            if (price.isNaN()) return null
-            val prev = when {
-                meta.has("chartPreviousClose") -> meta.optDouble("chartPreviousClose", Double.NaN)
-                meta.has("previousClose") -> meta.optDouble("previousClose", Double.NaN)
-                else -> Double.NaN
-            }
-            PriceEntity(
-                symbol = symbol,
-                price = price,
-                updatedAt = System.currentTimeMillis(),
-                prevClose = if (prev.isNaN()) null else prev,
-            )
+            JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0).getJSONObject("meta")
         }.getOrNull()
     }
 }

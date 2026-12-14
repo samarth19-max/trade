@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.TrendingDown
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -111,7 +111,7 @@ fun ChangePill(percent: Double?, modifier: Modifier = Modifier) {
     ) {
         if (percent != null && percent != 0.0) {
             Icon(
-                imageVector = if (percent > 0) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
+                imageVector = if (percent > 0) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
                 contentDescription = null,
                 tint = color,
                 modifier = Modifier.size(12.dp),

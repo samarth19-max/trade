@@ -19,8 +19,8 @@ class NewsFetcher(private val db: AppDatabase) {
 
     suspend fun refresh(symbol: String) = withContext(Dispatchers.IO) {
         runCatching {
-            val bare = symbol.substringBefore('.').substringBefore('^')
-            val queries = listOf(bare, symbol).distinct()
+            val resolved = SymbolResolver.resolve(symbol)
+            val queries = listOf(resolved.substringBefore('.'), resolved, symbol).distinct()
             val news = queries.firstNotNullOfOrNull { q -> fetchNewsArray(q) } ?: return@runCatching
             val dao = db.newsDao()
             dao.deleteForSymbol(symbol)
