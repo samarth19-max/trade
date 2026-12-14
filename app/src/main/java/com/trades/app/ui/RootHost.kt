@@ -54,6 +54,7 @@ fun RootHost(vm: PortfolioViewModel) {
     val selectedPosition by vm.selectedPosition.collectAsStateWithLifecycle()
     val news by vm.newsFlow.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val marketOpen by vm.marketOpen.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
     var tab by remember { mutableStateOf(RootTab.HOLDINGS) }
@@ -114,6 +115,7 @@ fun RootHost(vm: PortfolioViewModel) {
                             summary = summary,
                             filter = filter,
                             refreshing = refreshing,
+                            marketOpen = marketOpen,
                             onFilterChange = { vm.filter.value = it },
                             onOpenStock = { vm.openChart(it) },
                             onRefresh = { vm.refreshQuotes(force = true) },

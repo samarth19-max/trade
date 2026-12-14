@@ -16,9 +16,11 @@ Compose.
   dashed trend projection. Optional TradingView WebView engine using the
   vendored `lightweight-charts` bundle. Your lots and company news below.
 - **Lists** – group holdings into named lists; rename or delete them.
-- **Live quotes** – refreshed from Yahoo Finance on open and periodically
-  while the app is visible, with day change from the previous close. Quotes
-  are cached in Room so the app still shows your book offline.
+- **Live quotes** – refreshed from Yahoo Finance on open and every minute while
+  the NSE session (Mon–Fri 09:15–15:30 IST) is open. Outside market hours the
+  app fetches once, then stops polling, and identical quotes are never
+  rewritten, so nothing "moves" while the market is closed. Quotes are cached
+  in Room so the app still shows your book offline.
 - **Sample data** – a fresh install seeds a small example portfolio so the app
   is never an empty screen; delete it from the Lists tab.
 

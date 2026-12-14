@@ -82,6 +82,7 @@ fun HoldingsScreen(
     summary: PortfolioSummary,
     filter: PortfolioFilter,
     refreshing: Boolean,
+    marketOpen: Boolean,
     onFilterChange: (PortfolioFilter) -> Unit,
     onOpenStock: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -90,7 +91,7 @@ fun HoldingsScreen(
 ) {
     if (positions.isEmpty() && filter.text.isBlank() && filter.gain == GainFilter.ALL) {
         Column(modifier = modifier.fillMaxSize()) {
-            SummaryCard(summary, refreshing, onRefresh, Modifier.padding(16.dp))
+            SummaryCard(summary, refreshing, marketOpen, onRefresh, Modifier.padding(16.dp))
             EmptyState(
                 title = "No holdings yet",
                 message = "Add your first buy, or import a broker CSV, to start tracking P&L.",
@@ -107,7 +108,7 @@ fun HoldingsScreen(
         contentPadding = PaddingValues(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { SummaryCard(summary, refreshing, onRefresh, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        item { SummaryCard(summary, refreshing, marketOpen, onRefresh, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         item { SearchField(filter, onFilterChange, Modifier.padding(horizontal = 16.dp)) }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -155,6 +156,7 @@ fun HoldingsScreen(
 private fun SummaryCard(
     summary: PortfolioSummary,
     refreshing: Boolean,
+    marketOpen: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -170,33 +172,36 @@ private fun SummaryCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable(onClick = onRefresh)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (refreshing) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.5.dp,
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MarketBadge(open = marketOpen)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onRefresh)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (refreshing) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Refresh prices",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        Text(
+                            "Refresh",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                    } else {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "Refresh prices",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
                     }
-                    Text(
-                        "Refresh",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -225,6 +230,31 @@ private fun SummaryCard(
                 MiniStat("Day", Fmt.signedPercent(summary.dayChangePercent), color = pnlColor(summary.dayChange))
             }
         }
+    }
+}
+
+@Composable
+private fun MarketBadge(open: Boolean) {
+    val color = if (open) com.trades.app.ui.theme.ProfitGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(color),
+        )
+        Text(
+            if (open) "Live" else "Market closed",
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+        )
     }
 }
 

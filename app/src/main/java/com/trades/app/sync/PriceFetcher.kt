@@ -24,6 +24,11 @@ class PriceFetcher(private val db: AppDatabase) {
         var updated = 0
         for (symbol in list) {
             val quote = quote(symbol) ?: continue
+            // Only write when something actually changed. Outside market hours
+            // Yahoo keeps returning the same last close; rewriting it with a
+            // fresh timestamp would make the UI look "live" while nothing moved.
+            val existing = dao.get(symbol)
+            if (existing != null && existing.price == quote.price && existing.prevClose == quote.prevClose) continue
             dao.upsert(quote)
             updated++
         }

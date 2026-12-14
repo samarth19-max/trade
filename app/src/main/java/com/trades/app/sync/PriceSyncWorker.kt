@@ -9,7 +9,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.trades.app.data.AppDatabase
-import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 class PriceSyncWorker(
@@ -18,8 +17,11 @@ class PriceSyncWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Background sync only matters while the exchange is trading; outside
+        // hours the quotes cannot change and the UI loop is already idle.
+        if (!MarketHours.isOpenNow()) return Result.success()
         val db = AppDatabase.get(applicationContext)
-        val symbols = db.lotDao().observeAll().first().map { it.symbol }
+        val symbols = db.lotDao().symbols()
         PriceFetcher(db).refresh(symbols)
         return Result.success()
     }

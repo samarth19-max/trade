@@ -54,6 +54,10 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** Whether the NSE session is currently open; drives the live loop and the UI badge. */
+    private val _marketOpen = MutableStateFlow(MarketHours.isOpenNow())
+    val marketOpen: StateFlow<Boolean> = _marketOpen.asStateFlow()
+
     val watchlists: StateFlow<List<WatchlistEntity>> =
         db.watchlistDao().observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -91,13 +95,20 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         }
     }
 
-    /** Keeps quotes fresh while the app is visible; called from a lifecycle effect. */
+    /**
+     * Keeps quotes fresh while the app is visible. One refresh on open (so the
+     * book shows the last close even on a weekend), then polls only while the
+     * NSE session is open. When the market is closed nothing moves: no HTTP
+     * calls and no database writes until it reopens.
+     */
     fun startLiveQuotes(intervalMillis: Long = 60_000) {
         viewModelScope.launch {
             refreshQuotes(force = true)
             while (true) {
+                _marketOpen.value = MarketHours.isOpenNow()
                 delay(intervalMillis)
-                refreshQuotes()
+                _marketOpen.value = MarketHours.isOpenNow()
+                if (_marketOpen.value) refreshQuotes()
             }
         }
     }
