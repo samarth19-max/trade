@@ -47,6 +47,15 @@ All outbound requests go through `sync/Http.kt`, which only allows `http`/`https
 URLs to an allow-list of Yahoo Finance hosts and refuses hosts that resolve to
 loopback, private, link-local or reserved addresses.
 
+## Install
+
+Download the signed release APK:
+
+**[app-release.apk](https://github.com/samarth19-max/trade/raw/refs/heads/release-apk/app-release.apk)** (branch `release-apk`)
+
+Android 12+ (API 31). Enable "install unknown apps" for your browser or file
+manager when prompted.
+
 ## Build
 
 Requires JDK 17+ and the Android SDK (platform 36). Then:
