@@ -5,6 +5,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -22,6 +23,12 @@ fun TradingViewChart(
     series: List<OhlcPoint>,
     modifier: Modifier = Modifier,
 ) {
+    // The WebView loads asynchronously, so remember the latest series and
+    // re-render once the page is ready; otherwise the first update can race
+    // the script load and leave the chart blank.
+    val latest = remember { mutableStateOf(series) }
+    latest.value = series
+
     val html = remember {
         """
         <!doctype html><html><head>
@@ -41,9 +48,9 @@ fun TradingViewChart(
             crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
           });
           const candles = chart.addCandlestickSeries({
-            upColor: '#34D399', downColor: '#F87171',
-            borderUpColor: '#34D399', borderDownColor: '#F87171',
-            wickUpColor: '#34D399', wickDownColor: '#F87171',
+            upColor: '#16A34A', downColor: '#DC2626',
+            borderUpColor: '#16A34A', borderDownColor: '#DC2626',
+            wickUpColor: '#16A34A', wickDownColor: '#DC2626',
           });
           window.__render = (data) => { candles.setData(data); chart.timeScale().fitContent(); };
         </script></body></html>
@@ -55,7 +62,11 @@ fun TradingViewChart(
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        view?.evaluateJavascript(jsRender(latest.value), null)
+                    }
+                }
                 loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
             }
         },

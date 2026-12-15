@@ -26,17 +26,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trades.app.domain.LotView
 import com.trades.app.domain.PortfolioFilters
 import com.trades.app.domain.PortfolioMath
 import com.trades.app.sync.PaytmCsv
 import com.trades.app.ui.components.SnackMessages
-import com.trades.app.ui.screens.AddHoldingDialog
+import com.trades.app.ui.screens.AddHoldingSheet
 import com.trades.app.ui.screens.DashboardScreen
+import com.trades.app.ui.screens.EditLotDialog
 import com.trades.app.ui.screens.HoldingsScreen
 import com.trades.app.ui.screens.StockDetailScreen
 import com.trades.app.ui.screens.WatchlistScreen
@@ -80,14 +83,18 @@ fun RootHost(
     val marketOpen by vm.marketOpen.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
-    var tab by remember { mutableStateOf(RootTab.HOLDINGS) }
-    var showAdd by remember { mutableStateOf(false) }
+    var tabName by rememberSaveable { mutableStateOf(RootTab.HOLDINGS.name) }
+    val tab = RootTab.valueOf(tabName)
+    var showAdd by rememberSaveable { mutableStateOf(false) }
+    var addSymbol by remember { mutableStateOf<String?>(null) }
+    var addListId by remember { mutableStateOf<Long?>(null) }
+    var editingLot by remember { mutableStateOf<LotView?>(null) }
 
     // Refresh quotes whenever the app is (re)opened, then keep them fresh.
     LaunchedEffect(Unit) { vm.startLiveQuotes() }
 
     BackHandler(enabled = selected != null || tab != RootTab.HOLDINGS) {
-        if (selected != null) vm.clearChartSelection() else tab = RootTab.HOLDINGS
+        if (selected != null) vm.clearChartSelection() else tabName = RootTab.HOLDINGS.name
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -98,6 +105,12 @@ fun RootHost(
                 news = news,
                 onRangeSelected = { vm.loadChart(selected!!, it) },
                 onDeleteLot = { vm.deleteLot(it) },
+                onEditLot = { editingLot = it },
+                onAddLot = {
+                    addSymbol = selected
+                    addListId = selectedPosition?.listId
+                    showAdd = true
+                },
                 onBack = { vm.clearChartSelection() },
                 modifier = Modifier
                     .fillMaxSize()
@@ -111,7 +124,7 @@ fun RootHost(
                         RootTab.entries.forEach { entry ->
                             NavigationBarItem(
                                 selected = tab == entry,
-                                onClick = { tab = entry },
+                                onClick = { tabName = entry.name },
                                 icon = {
                                     Icon(
                                         when (entry) {
@@ -140,20 +153,16 @@ fun RootHost(
                             filter = filter,
                             refreshing = refreshing,
                             marketOpen = marketOpen,
-                            themeMode = themeMode,
-                            onCycleTheme = {
-                                onThemeChange(
-                                    when (themeMode) {
-                                        "system" -> "light"
-                                        "light" -> "dark"
-                                        else -> "system"
-                                    }
-                                )
-                            },
                             onFilterChange = { vm.filter.value = it },
                             onOpenStock = { vm.openChart(it) },
                             onRefresh = { vm.refreshQuotes(force = true) },
-                            onAddHolding = { showAdd = true },
+                            onAddHolding = {
+                                addSymbol = null
+                                addListId = null
+                                showAdd = true
+                            },
+                            themeMode = themeMode,
+                            onThemeChange = onThemeChange,
                         )
                         RootTab.DASHBOARD -> DashboardScreen(positions = positions, summary = summary)
                         RootTab.LISTS -> WatchlistScreen(
@@ -179,12 +188,31 @@ fun RootHost(
     }
 
     if (showAdd) {
-        AddHoldingDialog(
+        AddHoldingSheet(
             lists = lists,
-            onDismiss = { showAdd = false },
+            initialSymbol = addSymbol,
+            initialListId = addListId,
+            onDismiss = {
+                showAdd = false
+                addSymbol = null
+                addListId = null
+            },
             onConfirm = { listId, symbol, qty, price, buyDate ->
                 vm.addLot(listId, symbol, qty, price, buyDate)
                 showAdd = false
+                addSymbol = null
+                addListId = null
+            },
+        )
+    }
+
+    editingLot?.let { lot ->
+        EditLotDialog(
+            lot = lot,
+            onDismiss = { editingLot = null },
+            onConfirm = { qty, price, buyDate ->
+                vm.updateLot(lot.id, qty, price, buyDate)
+                editingLot = null
             },
         )
     }

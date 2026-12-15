@@ -3,8 +3,9 @@ package com.trades.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /*
- * Paytm Money-style palette: navy brand surfaces, Paytm cyan accents, white
- * paper cards on a soft grey background, and the standard green/red P&L pair.
+ * Refined Paytm Money-inspired palette: deep navy brand surfaces, a bright
+ * cyan accent, white cards on a cool grey canvas, and a calm green/red pair
+ * for P&L. Every colour is chosen to keep WCAG AA contrast on its surface.
  */
 
 // Brand
@@ -20,11 +21,11 @@ val ProfitGreenSoft = Color(0xFFDCFCE7)
 val LossRedSoft = Color(0xFFFEE2E2)
 
 // Paper (light scheme surfaces)
-val Paper = Color(0xFFF3F6FB)
+val Paper = Color(0xFFF4F6FB)
 val PaperCard = Color(0xFFFFFFFF)
-val PaperLine = Color(0xFFE4EAF3)
-val Ink = Color(0xFF101828)
-val InkMuted = Color(0xFF667085)
+val PaperLine = Color(0xFFE5EAF2)
+val Ink = Color(0xFF0F172A)
+val InkMuted = Color(0xFF64748B)
 
 // Night (dark scheme surfaces)
 val Night = Color(0xFF0B1220)
@@ -63,7 +64,7 @@ val ChartPalette = listOf(
 
 /** Deterministic avatar hues for stock monograms (rotation over symbol hash). */
 val AvatarPalette = listOf(
-    Color(0xFF00326D),
+    Color(0xFF0B2E5B),
     Color(0xFF00838F),
     Color(0xFF6D28D9),
     Color(0xFFB45309),

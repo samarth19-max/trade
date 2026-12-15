@@ -16,23 +16,26 @@ import org.json.JSONObject
  */
 class PriceFetcher(private val db: AppDatabase) {
 
-    /** Refreshes quotes for [symbols]; returns the number of symbols updated. */
+    /**
+     * Refreshes quotes for [symbols]; returns how many symbols were fetched
+     * successfully (whether or not the stored value changed).
+     */
     suspend fun refresh(symbols: List<String>): Int = withContext(Dispatchers.IO) {
         val list = symbols.distinct().filter { it.isNotBlank() }
         if (list.isEmpty()) return@withContext 0
         val dao = db.priceDao()
-        var updated = 0
+        var fetched = 0
         for (symbol in list) {
             val quote = quote(symbol) ?: continue
+            fetched++
             // Only write when something actually changed. Outside market hours
             // Yahoo keeps returning the same last close; rewriting it with a
             // fresh timestamp would make the UI look "live" while nothing moved.
             val existing = dao.get(symbol)
             if (existing != null && existing.price == quote.price && existing.prevClose == quote.prevClose) continue
             dao.upsert(quote)
-            updated++
         }
-        updated
+        fetched
     }
 
     private fun quote(rawSymbol: String): PriceEntity? {

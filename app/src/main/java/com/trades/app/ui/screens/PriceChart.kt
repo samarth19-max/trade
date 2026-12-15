@@ -27,9 +27,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.trades.app.domain.ChartRange
 import com.trades.app.domain.ChartType
 import com.trades.app.domain.OhlcPoint
@@ -38,10 +40,12 @@ import com.trades.app.ui.theme.Gold
 import com.trades.app.ui.theme.LossRed
 import com.trades.app.ui.theme.ProfitGreen
 
+private val RIGHT_PAD = 56.dp
+
 /**
- * Interactive price chart: line (area) or candles, optional SMA/EMA overlay
- * and a dashed projection. Drag or tap to inspect a bar; the OHLC readout
- * updates live.
+ * Interactive price chart: line (area) or candles, optional SMA/EMA overlay,
+ * a dashed projection and volume bars. Drag or tap to inspect a bar; the OHLC
+ * readout updates live.
  */
 @Composable
 fun PriceChart(
@@ -56,9 +60,11 @@ fun PriceChart(
     if (series.isEmpty()) return
     var inspectIndex by remember(series) { mutableStateOf<Int?>(null) }
 
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    val forecastColor = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surface
 
     val inspected = inspectIndex?.let { series.getOrNull(it) } ?: series.last()
     val reference = series.first().close
@@ -87,13 +93,17 @@ fun PriceChart(
                 .fillMaxWidth()
                 .height(300.dp)
                 .pointerInput(series) {
-                    detectTapGestures { offset -> inspectIndex = nearestIndex(series, offset.x, size.width.toFloat()) }
+                    detectTapGestures { offset ->
+                        inspectIndex = nearestIndex(series, offset.x, (size.width - RIGHT_PAD.toPx()).coerceAtLeast(1f))
+                    }
                 }
                 .pointerInput(series) {
                     detectDragGestures(
-                        onDragStart = { offset -> inspectIndex = nearestIndex(series, offset.x, size.width.toFloat()) },
+                        onDragStart = { offset ->
+                            inspectIndex = nearestIndex(series, offset.x, (size.width - RIGHT_PAD.toPx()).coerceAtLeast(1f))
+                        },
                         onDrag = { change, _ ->
-                            inspectIndex = nearestIndex(series, change.position.x, size.width.toFloat())
+                            inspectIndex = nearestIndex(series, change.position.x, (size.width - RIGHT_PAD.toPx()).coerceAtLeast(1f))
                         },
                         onDragEnd = { inspectIndex = null },
                     )
@@ -107,10 +117,11 @@ fun PriceChart(
                     forecast = forecast,
                     range = range,
                     inspectIndex = inspectIndex,
-                    overlayLabel = overlayLabel,
                     gridColor = gridColor,
                     labelColor = labelColor,
                     crosshairColor = crosshairColor,
+                    forecastColor = forecastColor,
+                    surfaceColor = surfaceColor,
                 )
             }
         }
@@ -142,17 +153,22 @@ private fun DrawScope.drawPriceChart(
     forecast: List<Double>?,
     range: ChartRange,
     inspectIndex: Int?,
-    overlayLabel: String,
     gridColor: Color,
     labelColor: Color,
     crosshairColor: Color,
+    forecastColor: Color,
+    surfaceColor: Color,
 ) {
     val leftPad = 0f
-    val rightPad = 56f
-    val bottomPad = 22f
-    val topPad = 8f
-    val plotW = size.width - rightPad - leftPad
-    val plotH = size.height - bottomPad - topPad
+    val rightPad = RIGHT_PAD.toPx()
+    val bottomPad = 20.dp.toPx()
+    val topPad = 8.dp.toPx()
+    val hasVolume = series.any { it.volume > 0 }
+    val volumeH = if (hasVolume) 28.dp.toPx() else 0f
+    val gap = if (hasVolume) 6.dp.toPx() else 0f
+    val plotW = (size.width - rightPad - leftPad).coerceAtLeast(1f)
+    val priceH = (size.height - bottomPad - topPad - volumeH - gap).coerceAtLeast(1f)
+    val priceBottom = topPad + priceH
 
     val minT = series.minOf { it.time }.toDouble()
     val maxT = series.maxOf { it.time }.toDouble()
@@ -170,20 +186,34 @@ private fun DrawScope.drawPriceChart(
     val spanP = (hi - lo).coerceAtLeast(1e-9)
 
     fun x(t: Long): Float = leftPad + ((t - minT) / spanT).toFloat() * plotW
-    fun y(p: Double): Float = topPad + (1 - ((p - lo) / spanP)).toFloat() * plotH
+    fun y(p: Double): Float = topPad + (1 - ((p - lo) / spanP)).toFloat() * priceH
 
-    // Grid + price axis labels.
+    val axisPaint = android.graphics.Paint().apply {
+        color = labelColor.toArgb()
+        textSize = 10.sp.toPx()
+        isAntiAlias = true
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+    }
+
+    // Horizontal grid + price axis labels.
     val steps = 4
     for (i in 0..steps) {
         val price = lo + spanP * i / steps
         val yy = y(price)
         drawLine(gridColor, Offset(leftPad, yy), Offset(leftPad + plotW, yy), strokeWidth = 1f)
+        drawContext.canvas.nativeCanvas.drawText(Fmt.axisPrice(price), leftPad + plotW + 6f, yy + 3.5.sp.toPx(), axisPaint)
     }
-    // Time axis ticks.
-    val tickCount = 4
+
+    // Time axis ticks + labels.
+    val tickCount = 3
     for (i in 0..tickCount) {
         val t = (minT + spanT * i / tickCount).toLong()
-        drawLine(gridColor, Offset(x(t), topPad + plotH), Offset(x(t), topPad + plotH + 4f), strokeWidth = 1f)
+        val xx = x(t)
+        drawLine(gridColor, Offset(xx, priceBottom), Offset(xx, priceBottom + 4.dp.toPx()), strokeWidth = 1f)
+        val label = Fmt.axisTime(t, range.label)
+        val tw = axisPaint.measureText(label)
+        val tx = (xx - tw / 2).coerceIn(leftPad, leftPad + plotW - tw)
+        drawContext.canvas.nativeCanvas.drawText(label, tx, size.height - 4.dp.toPx(), axisPaint)
     }
 
     val up = ProfitGreen
@@ -199,13 +229,17 @@ private fun DrawScope.drawPriceChart(
             }
             val area = Path().apply {
                 addPath(path)
-                lineTo(x(series.last().time), topPad + plotH)
-                lineTo(x(series.first().time), topPad + plotH)
+                lineTo(x(series.last().time), priceBottom)
+                lineTo(x(series.first().time), priceBottom)
                 close()
             }
             drawPath(
                 area,
-                Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.0f))),
+                Brush.verticalGradient(
+                    listOf(lineColor.copy(alpha = 0.26f), lineColor.copy(alpha = 0.0f)),
+                    startY = topPad,
+                    endY = priceBottom,
+                ),
             )
             drawPath(path, lineColor, style = Stroke(2.2f, cap = StrokeCap.Round))
         }
@@ -225,6 +259,20 @@ private fun DrawScope.drawPriceChart(
                     size = Size(bodyW, (bottom - top).coerceAtLeast(1f)),
                 )
             }
+        }
+    }
+
+    // Volume bars in a strip below the price plot.
+    if (hasVolume) {
+        val maxVol = series.maxOf { it.volume }.coerceAtLeast(1L)
+        val volTop = priceBottom + gap
+        val cw = (plotW / series.size).coerceIn(1.5f, 10f)
+        val bodyW = (cw * 0.65f).coerceAtLeast(1f)
+        series.forEach { p ->
+            if (p.volume <= 0) return@forEach
+            val h = (p.volume.toFloat() / maxVol) * volumeH
+            val color = if (p.close >= p.open) up.copy(alpha = 0.32f) else down.copy(alpha = 0.32f)
+            drawRect(color, Offset(x(p.time) - bodyW / 2, volTop + volumeH - h), Size(bodyW, h))
         }
     }
 
@@ -251,7 +299,7 @@ private fun DrawScope.drawPriceChart(
         }
         drawPath(
             path,
-            Color.White.copy(alpha = 0.7f),
+            forecastColor.copy(alpha = 0.85f),
             style = Stroke(1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 7f))),
         )
     }
@@ -260,27 +308,33 @@ private fun DrawScope.drawPriceChart(
     val lastPrice = series.last().close
     val lastY = y(lastPrice)
     val lastColor = if (lastPrice >= series.first().close) up else down
-    drawLine(lastColor.copy(alpha = 0.5f), Offset(leftPad, lastY), Offset(leftPad + plotW, lastY), strokeWidth = 1f,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
-    drawRect(lastColor, Offset(leftPad + plotW + 2, lastY - 8f), Size(rightPad - 4, 16f))
-    drawContext.canvas.nativeCanvas.apply {
-        val paint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#0B1220")
-            textSize = 22f
-            isAntiAlias = true
-            typeface = android.graphics.Typeface.MONOSPACE
-        }
-        drawText(Fmt.price(lastPrice), leftPad + plotW + 5, lastY + 7f, paint)
+    drawLine(
+        lastColor.copy(alpha = 0.5f), Offset(leftPad, lastY), Offset(leftPad + plotW, lastY),
+        strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+    )
+    val pillH = 16.dp.toPx()
+    drawRect(lastColor, Offset(leftPad + plotW + 2f, lastY - pillH / 2), Size(rightPad - 4f, pillH))
+    val pillPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        textSize = 10.sp.toPx()
+        isAntiAlias = true
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
     }
+    drawContext.canvas.nativeCanvas.drawText(
+        Fmt.price(lastPrice),
+        leftPad + plotW + 6f,
+        lastY + 3.5.sp.toPx(),
+        pillPaint,
+    )
 
     // Crosshair for the inspected bar.
     if (inspectIndex != null) {
         val p = series[inspectIndex]
         val cx = x(p.time)
         val cy = y(p.close)
-        drawLine(crosshairColor, Offset(cx, topPad), Offset(cx, topPad + plotH), strokeWidth = 1f)
+        drawLine(crosshairColor, Offset(cx, topPad), Offset(cx, priceBottom), strokeWidth = 1f)
         drawLine(crosshairColor, Offset(leftPad, cy), Offset(leftPad + plotW, cy), strokeWidth = 1f)
-        drawCircle(Color.White, radius = 4f, center = Offset(cx, cy))
-        drawCircle(lastColor, radius = 2.5f, center = Offset(cx, cy))
+        drawCircle(surfaceColor, radius = 5f, center = Offset(cx, cy))
+        drawCircle(lastColor, radius = 3f, center = Offset(cx, cy))
     }
 }

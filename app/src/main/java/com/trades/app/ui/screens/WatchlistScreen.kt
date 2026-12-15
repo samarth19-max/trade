@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.trades.app.data.WatchlistEntity
 import com.trades.app.domain.PortfolioPosition
@@ -39,11 +38,11 @@ import com.trades.app.sync.Fmt
 import com.trades.app.ui.components.EmptyState
 import com.trades.app.ui.components.GlowCard
 import com.trades.app.ui.components.pnlColor
-import com.trades.app.ui.theme.Teal
+import com.trades.app.ui.theme.NumeralStyle
 
 /**
- * Lists (watchlists) management: rename, delete, and a glance at each list's
- * value and P&L. Imported and manually added lots live in these lists.
+ * Lists management: rename, delete, and a glance at each list's value and
+ * P&L. Imported and manually added lots live in these lists.
  */
 @Composable
 fun WatchlistScreen(
@@ -60,35 +59,31 @@ fun WatchlistScreen(
     var deleting by remember { mutableStateOf<WatchlistEntity?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Your lists", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onImportCsv) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            Text("Lists", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Group your holdings into named lists",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onImportCsv, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
+                    Spacer(Modifier.size(6.dp))
                     Text("Import CSV")
                 }
-                TextButton(onClick = { creating = true }) {
+                OutlinedButton(onClick = { creating = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
+                    Spacer(Modifier.size(6.dp))
                     Text("New list")
                 }
             }
         }
-        Text(
-            "Lists group your holdings. Import a broker CSV with columns for symbol, quantity, price and date.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
         if (lists.isEmpty()) {
             EmptyState(
                 title = "No lists yet",
-                message = "Lists group your holdings. Create one, or add a holding and one is made for you.",
+                message = "Create a list, or add a holding and one is made for you.",
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -112,16 +107,26 @@ fun WatchlistScreen(
                                 if (inList.isNotEmpty()) {
                                     Text(
                                         Fmt.signedMoney(pnl),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        style = MaterialTheme.typography.bodySmall.merge(NumeralStyle),
                                         color = pnlColor(pnl),
                                     )
                                 }
                             }
                             IconButton(onClick = { editing = list }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Rename list", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Rename list",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                             IconButton(onClick = { deleting = list }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete list", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete list",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     }
@@ -188,7 +193,7 @@ private fun NameDialog(
         },
         confirmButton = {
             TextButton(onClick = { if (name.isNotBlank()) onConfirm(name) }, enabled = name.isNotBlank()) {
-                Text("Save", color = Teal)
+                Text("Save")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

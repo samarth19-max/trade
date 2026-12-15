@@ -78,4 +78,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("androidx.room:room-testing:2.8.5")
+    // Real org.json for JVM unit tests (the android.jar stub throws).
+    testImplementation("org.json:json:20240303")
 }

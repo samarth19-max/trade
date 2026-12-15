@@ -1,6 +1,7 @@
 package com.trades.app.sync
 
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Resolves a user-entered ticker to the symbol Yahoo actually serves.
@@ -11,7 +12,21 @@ import org.json.JSONObject
  * carry an exchange suffix are used as typed.
  */
 object SymbolResolver {
-    private val cache = HashMap<String, String>()
+    private val cache = ConcurrentHashMap<String, String>()
+
+    /**
+     * Canonical storage form: Indian exchange suffixes are stripped so
+     * "RELIANCE.NS", "RELIANCE.BO" and "RELIANCE" all aggregate into one
+     * position. [resolve] adds the suffix back when talking to Yahoo.
+     */
+    fun normalize(raw: String): String {
+        val s = raw.trim().uppercase()
+        return when {
+            s.endsWith(".NS") -> s.removeSuffix(".NS")
+            s.endsWith(".BO") -> s.removeSuffix(".BO")
+            else -> s
+        }
+    }
 
     fun resolve(raw: String): String {
         val symbol = raw.trim().uppercase()

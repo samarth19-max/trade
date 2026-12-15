@@ -262,7 +262,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueC
         Spacer(Modifier.height(4.dp))
         Text(
             value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+            style = MaterialTheme.typography.titleMedium.merge(com.trades.app.ui.theme.NumeralStyle),
             color = valueColor ?: MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

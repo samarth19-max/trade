@@ -31,10 +31,18 @@ import kotlinx.coroutines.launch
 /** UI state of the per-stock chart. */
 data class ChartUiState(
     val symbol: String = "",
+    val name: String? = null,
     val range: ChartRange = ChartRange.R1M,
     val series: List<OhlcPoint> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
+)
+
+/** A transient message, optionally with an action such as Undo. */
+data class UiMessage(
+    val text: String,
+    val actionLabel: String? = null,
+    val action: (() -> Unit)? = null,
 )
 
 class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
@@ -51,8 +59,8 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     private val _lastRefresh = MutableStateFlow<Long?>(null)
     val lastRefresh: StateFlow<Long?> = _lastRefresh.asStateFlow()
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _message = MutableStateFlow<UiMessage?>(null)
+    val message: StateFlow<UiMessage?> = _message.asStateFlow()
 
     /** Whether the NSE session is currently open; drives the live loop and the UI badge. */
     private val _marketOpen = MutableStateFlow(MarketHours.isOpenNow())
@@ -69,6 +77,7 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     // ── Live quotes ────────────────────────────────────────────────────────
 
     private var refreshJob: Job? = null
+    private var liveJob: Job? = null
 
     /**
      * One quote refresh for every tracked symbol, at most once per
@@ -85,9 +94,12 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
             try {
                 val symbols = db.lotDao().symbols()
                 if (symbols.isNotEmpty()) {
-                    val updated = priceFetcher.refresh(symbols)
-                    if (updated > 0) _lastRefresh.value = System.currentTimeMillis()
-                    else _message.value = "Couldn't reach the market feed. Showing last known prices."
+                    val fetched = priceFetcher.refresh(symbols)
+                    if (fetched > 0) {
+                        _lastRefresh.value = System.currentTimeMillis()
+                    } else {
+                        _message.value = UiMessage("Couldn't reach the market feed. Showing last known prices.")
+                    }
                 }
             } finally {
                 _refreshing.value = false
@@ -102,7 +114,8 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
      * calls and no database writes until it reopens.
      */
     fun startLiveQuotes(intervalMillis: Long = 60_000) {
-        viewModelScope.launch {
+        if (liveJob?.isActive == true) return
+        liveJob = viewModelScope.launch {
             refreshQuotes(force = true)
             while (true) {
                 _marketOpen.value = MarketHours.isOpenNow()
@@ -120,7 +133,7 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     }
 
     fun showMessage(text: String) {
-        _message.value = text
+        _message.value = UiMessage(text)
     }
 
     // ── Lists & lots ──────────────────────────────────────────────────────
@@ -150,24 +163,49 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
 
     fun addLot(listId: Long?, symbol: String, quantity: Double, price: Double, buyDate: Long) {
         if (symbol.isBlank() || quantity <= 0 || price <= 0) return
+        val normalized = com.trades.app.sync.SymbolResolver.normalize(symbol)
         viewModelScope.launch {
             val targetList = listId ?: ensureList()
             db.lotDao().insert(
                 LotEntity(
                     watchlistId = targetList,
-                    symbol = symbol.trim().uppercase(),
+                    symbol = normalized,
                     quantity = quantity,
                     price = price,
                     buyDate = buyDate,
                 )
             )
-            _message.value = "Added ${symbol.trim().uppercase()} to your holdings"
+            _message.value = UiMessage("Added $normalized to your holdings")
             refreshQuotes(force = true)
         }
     }
 
+    /** Deletes a lot and offers an Undo action in the message bar. */
     fun deleteLot(lotId: Long) {
-        viewModelScope.launch { db.lotDao().deleteById(lotId) }
+        viewModelScope.launch {
+            val lot = db.lotDao().getById(lotId) ?: return@launch
+            db.lotDao().deleteById(lotId)
+            _message.value = UiMessage(
+                text = "Deleted ${lot.symbol} lot",
+                actionLabel = "Undo",
+                action = {
+                    viewModelScope.launch {
+                        db.lotDao().insert(lot)
+                        refreshQuotes(force = true)
+                    }
+                },
+            )
+        }
+    }
+
+    /** Edits an existing lot's quantity, price and buy date. */
+    fun updateLot(lotId: Long, quantity: Double, price: Double, buyDate: Long) {
+        if (quantity <= 0 || price <= 0) return
+        viewModelScope.launch {
+            val lot = db.lotDao().getById(lotId) ?: return@launch
+            db.lotDao().update(lot.copy(quantity = quantity, price = price, buyDate = buyDate))
+            _message.value = UiMessage("Lot updated")
+        }
     }
 
     /** Imports parsed CSV lots into [listId] (or a new list). */
@@ -175,8 +213,15 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
         if (lots.isEmpty()) return
         viewModelScope.launch {
             val target = listId ?: ensureList()
-            db.lotDao().insertAll(lots.map { it.copy(watchlistId = target) })
-            _message.value = "Imported ${lots.size} lots"
+            db.lotDao().insertAll(
+                lots.map {
+                    it.copy(
+                        watchlistId = target,
+                        symbol = com.trades.app.sync.SymbolResolver.normalize(it.symbol),
+                    )
+                }
+            )
+            _message.value = UiMessage("Imported ${lots.size} lots")
             refreshQuotes(force = true)
         }
     }
@@ -207,13 +252,14 @@ class PortfolioViewModel(private val db: AppDatabase) : ViewModel() {
     fun loadChart(symbol: String, range: ChartRange) {
         _chart.update { it.copy(symbol = symbol, range = range, loading = true, error = null) }
         viewModelScope.launch {
-            val series = historyFetcher.fetch(symbol, range)
+            val result = historyFetcher.fetch(symbol, range)
             _chart.update {
                 if (it.symbol != symbol || it.range != range) it
                 else it.copy(
-                    series = series,
+                    series = result.points,
+                    name = result.name ?: it.name,
                     loading = false,
-                    error = if (series.isEmpty()) "No price history available for $symbol" else null,
+                    error = if (result.points.isEmpty()) "No price history available for $symbol" else null,
                 )
             }
         }

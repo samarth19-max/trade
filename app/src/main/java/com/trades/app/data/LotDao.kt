@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -14,11 +15,17 @@ interface LotDao {
     @Query("SELECT DISTINCT symbol FROM lots")
     suspend fun symbols(): List<String>
 
+    @Query("SELECT * FROM lots WHERE id = :id")
+    suspend fun getById(id: Long): LotEntity?
+
     @Insert
     suspend fun insert(entity: LotEntity): Long
 
     @Insert
     suspend fun insertAll(entities: List<LotEntity>)
+
+    @Update
+    suspend fun update(entity: LotEntity)
 
     @Delete
     suspend fun delete(entity: LotEntity)

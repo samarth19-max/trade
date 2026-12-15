@@ -1,7 +1,6 @@
 package com.trades.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,12 +19,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,14 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trades.app.data.NewsEntity
 import com.trades.app.domain.ChartRange
 import com.trades.app.domain.ChartType
 import com.trades.app.domain.IndicatorFilter
-import com.trades.app.domain.OhlcPoint
+import com.trades.app.domain.LotView
 import com.trades.app.domain.PortfolioPosition
 import com.trades.app.domain.SeriesMath
 import com.trades.app.sync.Fmt
@@ -54,11 +56,12 @@ import com.trades.app.ui.components.SelectChip
 import com.trades.app.ui.components.StatTile
 import com.trades.app.ui.components.pnlColor
 import com.trades.app.ui.theme.Gold
+import com.trades.app.ui.theme.NumeralStyle
 import com.trades.app.ui.theme.Teal
 
 /**
  * Per-stock detail: live quote header, interactive chart with range / type /
- * indicator controls, your lots in this stock, and company news.
+ * indicator controls, your position, purchase lots and company news.
  */
 @Composable
 fun StockDetailScreen(
@@ -67,12 +70,14 @@ fun StockDetailScreen(
     news: List<NewsEntity>,
     onRangeSelected: (ChartRange) -> Unit,
     onDeleteLot: (Long) -> Unit,
+    onEditLot: (LotView) -> Unit,
+    onAddLot: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var chartType by remember { mutableStateOf(ChartType.LINE) }
     var indicator by remember { mutableStateOf(IndicatorFilter.SMA20) }
-    var showForecast by remember { mutableStateOf(true) }
+    var showForecast by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf(ViewEngine.NATIVE) }
 
     val closes = state.series.map { it.close }
@@ -92,11 +97,12 @@ fun StockDetailScreen(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
     ) {
+        item { QuoteHeader(state, position, onBack) }
         item {
-            QuoteHeader(state.symbol, position, onBack)
-        }
-        item {
-            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            GlowCard(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(12.dp),
+            ) {
                 when {
                     state.loading && state.series.isEmpty() -> LoadingChart()
                     state.error != null && state.series.isEmpty() -> ChartError(state.error!!)
@@ -113,7 +119,7 @@ fun StockDetailScreen(
                         } else {
                             TradingViewChart(
                                 series = state.series,
-                                modifier = Modifier.fillMaxWidth().height(320.dp),
+                                modifier = Modifier.fillMaxWidth().height(300.dp),
                             )
                         }
                     }
@@ -122,7 +128,7 @@ fun StockDetailScreen(
         }
         item {
             if (state.series.isNotEmpty() || state.loading) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -173,63 +179,120 @@ fun StockDetailScreen(
         }
         position?.let { pos ->
             item {
-                GlowCard(modifier = Modifier.padding(16.dp), accent = Teal) {
+                GlowCard(modifier = Modifier.padding(16.dp)) {
                     Column {
-                        Text("Your position", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            StatTile("Qty", Fmt.qty(pos.quantity))
-                            StatTile("Avg cost", Fmt.price(pos.avgCostPerShare))
-                            StatTile("Invested", Fmt.compactMoney(pos.costBasis))
-                        }
+                        Text(
+                            "Your position",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            StatTile("Market value", Fmt.compactMoney(pos.marketValue))
-                            StatTile("P&L", Fmt.signedMoney(pos.unrealizedPnl), valueColor = pnlColor(pos.unrealizedPnl))
-                            StatTile("Held", "${pos.ageDays}d")
+                        Row {
+                            StatTile("Qty", Fmt.qty(pos.quantity), Modifier.weight(1f))
+                            StatTile("Avg cost", "₹${Fmt.price(pos.avgCostPerShare)}", Modifier.weight(1f))
+                            StatTile("Invested", Fmt.compactMoney(pos.costBasis), Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row {
+                            StatTile("Market value", Fmt.compactMoney(pos.marketValue), Modifier.weight(1f))
+                            StatTile(
+                                "P&L",
+                                Fmt.signedMoney(pos.unrealizedPnl),
+                                Modifier.weight(1f),
+                                valueColor = pnlColor(pos.unrealizedPnl),
+                            )
+                            StatTile(
+                                "Return",
+                                Fmt.signedPercent(pos.unrealizedPnlPercent),
+                                Modifier.weight(1f),
+                                valueColor = pnlColor(pos.unrealizedPnl),
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row {
+                            StatTile(
+                                "Day change",
+                                Fmt.signedPercent(pos.dayChangePercent),
+                                Modifier.weight(1f),
+                                valueColor = pnlColor(pos.dayChange),
+                            )
+                            StatTile("Held", "${pos.ageDays} days", Modifier.weight(1f))
+                            StatTile("List", pos.listName.ifBlank { "—" }, Modifier.weight(1f))
                         }
                     }
                 }
             }
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text("Purchase lots", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Purchase lots",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onAddLot) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Add lot")
+                        }
+                    }
                     pos.lots.sortedBy { it.buyDate }.forEach { lot ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         ) {
-                            Column {
-                                Text(
-                                    "${Fmt.qty(lot.quantity)} shares @ ₹${Fmt.price(lot.price)}",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                                )
-                                Text(
-                                    Fmt.dateTime(lot.buyDate) + " · " + Fmt.timeAgo(lot.buyDate),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (lot.isLongTerm) {
-                                Text(
-                                    "Long-term",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Teal,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Teal.copy(alpha = 0.12f))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                                )
-                            }
-                            IconButton(onClick = { onDeleteLot(lot.id) }) {
-                                Icon(
-                                    Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete lot",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "${Fmt.qty(lot.quantity)} shares @ ₹${Fmt.price(lot.price)}",
+                                        style = MaterialTheme.typography.bodyMedium.merge(NumeralStyle),
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            Fmt.dateTime(lot.buyDate).substringBefore(','),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (lot.isLongTerm) {
+                                            Text(
+                                                "Long-term",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Teal,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Teal.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                IconButton(onClick = { onEditLot(lot) }) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = "Edit lot",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteLot(lot.id) }) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete lot",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -239,7 +302,11 @@ fun StockDetailScreen(
         if (news.isNotEmpty()) {
             item {
                 Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) {
-                    Text("Latest news", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Latest news",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -253,7 +320,7 @@ fun StockDetailScreen(
 enum class ViewEngine { NATIVE, WEB }
 
 @Composable
-private fun QuoteHeader(symbol: String, position: PortfolioPosition?, onBack: () -> Unit) {
+private fun QuoteHeader(state: ChartUiState, position: PortfolioPosition?, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -262,18 +329,20 @@ private fun QuoteHeader(symbol: String, position: PortfolioPosition?, onBack: ()
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(symbol, style = MaterialTheme.typography.titleLarge)
+            Text(state.symbol, style = MaterialTheme.typography.titleLarge)
             Text(
-                position?.listName?.takeIf { it.isNotBlank() } ?: "Not in your portfolio",
+                state.name ?: position?.listName?.takeIf { it.isNotBlank() } ?: "Stock",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         position?.let { pos ->
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     Fmt.price(pos.livePrice),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.headlineMedium.merge(NumeralStyle),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ChangePill(pos.dayChangePercent)
@@ -310,11 +379,7 @@ private fun ChartError(message: String) {
     ) {
         Text("Chart unavailable", style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))
-        Text(
-            message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

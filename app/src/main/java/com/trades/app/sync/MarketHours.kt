@@ -68,6 +68,10 @@ object Fmt {
     fun price(v: Double?): String =
         v?.let { String.format(Locale.US, "%,.2f", it) } ?: "--"
 
+    /** Compact price for chart axis labels. */
+    fun axisPrice(v: Double): String =
+        if (v >= 1000) String.format(Locale.US, "%,.0f", v) else String.format(Locale.US, "%.2f", v)
+
     fun qty(v: Double): String =
         if (v == kotlin.math.floor(v)) v.toLong().toString() else String.format(Locale.US, "%.2f", v)
 

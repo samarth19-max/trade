@@ -13,26 +13,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.trades.app.ui.UiMessage
 import kotlinx.coroutines.delay
 
 /**
- * Lightweight transience-aware message bar. Shows [message] for a few seconds
- * then reports back through [onConsumed].
+ * Lightweight message bar with an optional action (e.g. Undo). Shows the
+ * message for a few seconds then reports back through [onConsumed].
  */
 @Composable
 fun SnackMessages(
-    message: String?,
+    message: UiMessage?,
     onConsumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(message) {
         if (message != null) {
-            delay(3_500)
+            delay(if (message.actionLabel != null) 5_000 else 3_500)
             onConsumed()
         }
     }
@@ -48,15 +50,28 @@ fun SnackMessages(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = message ?: "",
+                    text = message?.text ?: "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.inverseOnSurface,
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                 )
+                if (message?.actionLabel != null) {
+                    TextButton(onClick = {
+                        message.action?.invoke()
+                        onConsumed()
+                    }) {
+                        Text(
+                            text = message.actionLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.inversePrimary,
+                        )
+                    }
+                }
             }
         }
     }

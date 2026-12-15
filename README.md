@@ -8,14 +8,22 @@ Compose.
 
 - **Holdings** – every position with quantity-weighted average cost, live
   price, unrealised P&L and long-term (>1 year) flags. Search, filter
-  (gainers/losers/long-term) and sort.
-- **Overview** – allocation donut, invested vs. current value, total and daily
-  P&L, best/worst movers and a full allocation legend.
+  (gainers/losers/long-term) and sort. Pull down to refresh quotes.
+- **Add holdings** – a bottom sheet with live stock search (type a company
+  name, pick the NSE listing), quantity, buy price, buy date and list.
+  Indian exchange suffixes are normalised so one stock is always one position.
+- **Edit & undo** – edit any lot's quantity, price or buy date; deleting a lot
+  offers Undo in the message bar.
+- **Overview** – allocation donut with a per-holding breakdown, invested vs.
+  current value, total and daily P&L, return, best/worst movers.
 - **Stock detail** – interactive price chart (line/area or candles) with
-  drag-to-inspect crosshair, range selection (1D–ALL), SMA/EMA overlays and a
-  dashed trend projection. Optional TradingView WebView engine using the
-  vendored `lightweight-charts` bundle. Your lots and company news below.
-- **Lists** – group holdings into named lists; rename or delete them.
+  drag-to-inspect crosshair, price/time axis labels, volume bars, range
+  selection (1D–ALL), SMA/EMA overlays and a dashed trend projection.
+  Optional TradingView WebView engine using the vendored `lightweight-charts`
+  bundle. Your position stats, purchase lots and company news below.
+- **Lists** – group holdings into named lists; rename, delete or import a
+  broker CSV.
+- **Theme** – system, light or dark, remembered across launches.
 - **Live quotes** – refreshed from Yahoo Finance on open and every minute while
   the NSE session (Mon–Fri 09:15–15:30 IST) is open. Outside market hours the
   app fetches once, then stops polling, and identical quotes are never
@@ -53,7 +61,7 @@ loopback, private, link-local or reserved addresses.
 
 Download the signed release APK from the [latest release](https://github.com/samarth19-max/trade/releases/latest):
 
-**https://github.com/samarth19-max/trade/releases/download/v0.2/app-release.apk**
+**https://github.com/samarth19-max/trade/releases/download/v0.7/app-release.apk**
 
 Android 12+ (API 31). Enable "install unknown apps" for your browser or file
 manager when prompted.

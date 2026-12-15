@@ -29,7 +29,13 @@ object PaytmCsv {
             if (qty <= 0) return@mapNotNull null
             val price = if (priceIdx >= 0) cols.getOrNull(priceIdx)?.trim()?.toDoubleOrNull() ?: 0.0 else 0.0
             val date = if (dateIdx >= 0) parseDate(cols.getOrNull(dateIdx)?.trim()) else 0L
-            LotEntity(watchlistId = watchlistId, symbol = sym, quantity = qty, price = price, buyDate = date)
+            LotEntity(
+                watchlistId = watchlistId,
+                symbol = SymbolResolver.normalize(sym),
+                quantity = qty,
+                price = price,
+                buyDate = date,
+            )
         }
     }
 
